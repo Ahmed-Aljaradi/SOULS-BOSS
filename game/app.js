@@ -158,6 +158,12 @@ function showLab() {
 function enterLab() {
   home();
   screen('lab');
+  const embedded = el('offline-benchmark');
+  if (embedded) {
+    report ??= JSON.parse(embedded.textContent);
+    refreshLab();
+    return;
+  }
   refreshLab();
   dataRequest ??= fetch('assets/benchmark.json').then(response => {
     if (!response.ok) throw new Error('Could not fetch benchmark');
