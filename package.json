@@ -1,0 +1,18 @@
+{
+  "name": "souls-boss",
+  "version": "1.0.0",
+  "description": "Adaptive gothic boss rush",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "node scripts/serve.js",
+    "benchmark": "node scripts/benchmark.js",
+    "test:browser": "playwright test"
+  },
+  "author": "Ahmed Aljaradi",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  },
+  "private": true
+}

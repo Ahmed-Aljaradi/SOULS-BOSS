@@ -1,0 +1,377 @@
+import { Fight, STEP, upgradeOptions } from './combat.js';
+import { Bandit, strategies } from './learning.js';
+import { Duelist, fightRecord, presets, policies } from './simulation.js';
+import { ArenaArt, attackName } from './art.js';
+import { Sound } from './audio.js';
+import { renderLab } from './research.js';
+
+const el = id => document.getElementById(id);
+const stage = el('stage');
+const panel = el('panel');
+const overlay = el('overlay');
+const lab = el('lab');
+const art = new ArenaArt(el('arena'));
+const keys = new Set();
+const just = new Set();
+const boundKeys = new Set(['KeyA','KeyD','Space','KeyJ','KeyK','ShiftLeft','KeyL','KeyQ','KeyR','Escape','Slash']);
+const STORAGE = 'souls-boss-v1';
+const reducedDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let preferences = {};
+try { preferences = JSON.parse(localStorage.getItem(STORAGE) || '{}') || {}; } catch {}
+preferences.best = Number.isSafeInteger(preferences.best) ? Math.max(0,preferences.best) : 0;
+preferences.volume = typeof preferences.volume === 'number' ? Math.min(1,Math.max(0,preferences.volume)) : .57;
+preferences.reduced ??= reducedDefault;
+preferences.human = Array.isArray(preferences.human) ? preferences.human.slice(-50) : [];
+let model = new Bandit(preferences.model);
+const sound = new Sound(preferences.volume);
+let mode = 'adaptive', style = 'balanced', simPolicy = 'adaptive', state = 'home', dialog = null;
+let fight, pilot, ending, report, dataRequest;
+let labKind = 'benchmark', labStyle = 'all';
+let level = 1, build = {}, seed = 1, accumulator = 0, ticker = 0, visualTime = 0;
+let feedback = '', feedbackUntil = 0, lastFocus;
+const held = (...codes) => codes.some(code => keys.has(code));
+const pressed = (...codes) => codes.some(code => just.has(code));
+
+function save() {
+  preferences.model = model.save();
+  try { localStorage.setItem(STORAGE,JSON.stringify(preferences)); } catch {}
+  el('best').textContent = preferences.best ? 'Lv. '+preferences.best : '—';
+}
+
+function nav(view) {
+  for (const button of document.querySelectorAll('.masthead nav button')) {
+    button.classList.toggle('nav-active',button.dataset.action===view);
+  }
+}
+
+function screen(next) {
+  state = next;
+  const inLab = next === 'lab';
+  stage.hidden = inLab;
+  lab.hidden = !inLab;
+  el('home').hidden = next !== 'home';
+  el('hud').hidden = next !== 'fight';
+  nav(inLab ? 'lab' : 'play-nav');
+}
+
+function home() {
+  fight = pilot = ending = null;
+  keys.clear();
+  just.clear();
+  close();
+  screen('home');
+}
+
+function open(name, html, cls = '') {
+  if (overlay.hidden) lastFocus = document.activeElement;
+  dialog = name;
+  overlay.hidden = false;
+  panel.className = 'panel '+cls;
+  panel.innerHTML = html;
+  panel.setAttribute('aria-label',panel.querySelector('h2')?.textContent || 'Game dialog');
+  panel.focus();
+  just.clear();
+}
+
+function close() {
+  dialog = null;
+  overlay.hidden = true;
+  if (lastFocus instanceof HTMLElement && lastFocus.isConnected) lastFocus.focus();
+  lastFocus = null;
+}
+
+const button = (action, label, primary = false) => '<button class="'+(primary?'primary':'secondary')+'" data-action="'+action+'">'+label+'</button>';
+const buttons = (...items) => '<div class="dialog-buttons">'+items.join('')+'</div>';
+const eyebrow = name => '<p class="eyebrow"><span></span>'+name+'</p>';
+
+function start(newRun = false, chosenSeed) {
+  if (newRun) { level = 1; build = {}; seed = chosenSeed ?? Math.floor(Math.random()*4294967296); }
+  const simulated = mode === 'simulation';
+  const policy = simulated ? simPolicy : mode;
+  fight = new Fight({ seed: (seed ^ Math.imul(level,2654435761)) >>> 0, level, build, policy,
+    model: simulated ? (newRun || !fight ? new Bandit() : fight.model) : model, timed: simulated });
+  pilot = simulated ? new Duelist(style,seed ^ 43987 ^ level) : null;
+  ending = null;
+  accumulator = 0;
+  feedback = '';
+  feedbackUntil = 0;
+  keys.clear();
+  just.clear();
+  art.particles.length = 0;
+  art.camera = art.shake = 0;
+  close();
+  screen('fight');
+  if (!simulated) preferences.best = Math.max(level,preferences.best);
+  save();
+  hud();
+}
+
+function selectMode(value) {
+  mode = value;
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(b.dataset.mode === value));
+  el('mode-description').textContent = {
+    adaptive:'The Sovereign learns from your combat behavior.',
+    fixed:'Fight the Sovereign’s fixed tactical repertoire.',
+    simulation:'Watch a simulated duelist fight the Sovereign.'
+  }[value];
+  el('start').firstElementChild.textContent = value === 'simulation' ? 'Set Up Duel' : 'Start Game';
+}
+
+function pause() {
+  if (state !== 'fight' || ending) return;
+  open('pause',eyebrow('The Ruined Cathedral')+'<h2>Paused</h2>'+buttons(button('resume','Resume',true),
+    button('restart','Restart'),button('controls','Controls'),button('settings','Audio Settings'),button('home','Main Menu')));
+}
+
+function controls() {
+  if (ending) return;
+  const rows = [['Move','A','D'],['Jump / double jump','Space'],['Light / combo','J','LMB'],['Heavy attack','K'],
+    ['Dodge / dash','Left Shift'],['Block / parry','L','RMB'],['Heal','Q'],['Pause','Esc'],['Retry after defeat','R']];
+  open('controls','<h2>Controls</h2><dl class="controls">'+rows.map(([label,...caps])=>'<div><dt>'+label+
+    '</dt><dd>'+caps.map(cap=>'<kbd>'+cap+'</kbd>').join(' ')+'</dd></div>').join('')+'</dl>'+
+    '<p>Tap guard just before a sword impact to parry. Jump ground waves and use the Sovereign’s recovery to punish. Hold guard to trade stamina for reduced damage.</p>'+buttons(button('back','Back',true)));
+}
+
+function settings() {
+  if (ending) return;
+  open('settings','<h2>Settings</h2><label class="setting">Audio volume <input id="volume" type="range" min="0" max="1" step=".01" value="'+preferences.volume+
+    '"></label><label class="setting">Reduced motion <input type="checkbox" id="reduced" '+(preferences.reduced?'checked':'')+
+    '></label><p>Reset the adaptive model saved on this device.</p>'+buttons(button('reset-prompt','Reset Learning'),button('back','Back',true)));
+}
+
+function simulation() {
+  open('simulation','<h2>AI vs AI</h2><p>Choose how the simulated wanderer fights and which boss policy to watch.</p>'+
+    '<label class="setting">Opponent style <select id="sim-style">'+presets.map(s=>'<option '+(s===style?'selected ':'')+'value="'+s+'">'+s[0].toUpperCase()+s.slice(1)+'</option>').join('')+
+    '</select></label><label class="setting">Boss policy <select id="sim-policy">'+policies.map(p=>'<option '+(p===simPolicy?'selected ':'')+'value="'+p+'">'+p[0].toUpperCase()+p.slice(1)+'</option>').join('')+
+    '</select></label><label class="setting">Seed (optional) <input id="sim-seed" type="number" min="0" max="4294967295" step="1" placeholder="Random"></label>'+
+    buttons(button('simulate','Watch Duel',true),button('back','Back')));
+}
+
+function showLab() {
+  if (state === 'fight' && fight.status === 'fight') {
+    open('leave','<h2>Leave this duel?</h2><p>The current fight will end.</p>'+buttons(button('lab-confirm','Open Research Lab',true),button('back','Back')));
+    return;
+  }
+  enterLab();
+}
+
+function enterLab() {
+  home();
+  screen('lab');
+  refreshLab();
+  dataRequest ??= fetch('assets/benchmark.json').then(response => {
+    if (!response.ok) throw new Error('Could not fetch benchmark');
+    return response.json();
+  }).then(data => { report = data; }).catch(() => { report = false; }).finally(() => { if (state==='lab') refreshLab(); });
+}
+
+function refreshLab() {
+  renderLab(lab,{ report: report ?? null, kind: labKind, style: labStyle, human: preferences.human });
+}
+
+function exportHuman() {
+  const data = { schema:1, source:'local human gameplay', fights:preferences.human };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'souls-boss-human-telemetry.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function progress(key) {
+  const options = upgradeOptions(level,build);
+  if (options.length && !options.some(u=>u.key===key)) return;
+  if (key) build[key] = (build[key] || 0) + 1;
+  level++;
+  start();
+}
+
+function showOutcome() {
+  let html;
+  if (ending.kind === 'victory') {
+    html = eyebrow('The Hollow Sovereign has fallen')+'<h2>BOSS DEFEATED</h2><h3>LEVEL UP</h3><p>Choose an upgrade for Level '+(level+1)+'. Health, stamina, and healing charges are restored.</p>';
+    const options = upgradeOptions(level,build);
+    html += options.length ? '<div class="upgrades">'+options.map(u=>'<button data-action="upgrade" data-upgrade="'+u.key+'"><b>'+u.name+'</b><small>'+u.detail+'</small></button>').join('')+'</div>' :
+      buttons(button('advance','Next Level',true));
+    html += buttons(button('home','Main Menu'));
+  } else {
+    const timeout = ending.kind === 'timeout';
+    html = eyebrow(mode === 'simulation' ? 'Simulated duel' : 'The Sovereign endures')+'<h2>'+(timeout?'TIME EXPIRED':'YOU DIED')+'</h2>'+
+      '<p>Boss Level '+level+(mode === 'simulation' ? '' : ' · Personal best Level '+preferences.best)+'</p>'+
+      buttons(button('restart','Retry',true),button('home','Main Menu'));
+  }
+  open('outcome',html,ending.kind);
+}
+
+function updateBar(id,value,max) {
+  const bar = el(id);
+  const rounded = Math.ceil(value);
+  if (bar.getAttribute('aria-valuenow') === String(rounded) && bar.getAttribute('aria-valuemax') === String(max)) return;
+  bar.setAttribute('aria-valuemin','0');
+  bar.setAttribute('aria-valuemax',String(max));
+  bar.setAttribute('aria-valuenow',String(rounded));
+  bar.firstElementChild.style.transform = 'scaleX('+value/max+')';
+}
+
+function hud() {
+  const { player:p,boss:b } = fight;
+  updateBar('player-health',p.hp,p.maxHp);
+  updateBar('player-stamina',p.stamina,p.maxStamina);
+  updateBar('boss-health',b.hp,b.maxHp);
+  el('player-hp').textContent = Math.ceil(p.hp)+' / '+p.maxHp;
+  const charges = el('charges');
+  if (charges.dataset.value !== String(p.charges)) {
+    charges.dataset.value = p.charges;
+    charges.setAttribute('aria-label',p.charges+' healing charges');
+    charges.innerHTML=Array.from({length:3},(_,i)=>'<i class="'+(i>=p.charges?'empty':'')+'"></i>').join('');
+  }
+  el('level').textContent='Level '+level;
+  el('mode').textContent=mode==='adaptive'?'Adaptive Mode':mode==='fixed'?'Classic Mode':'AI vs AI · '+simPolicy;
+  el('phase').textContent=b.phase===2?'Phase II':'Phase I';
+  el('attack-notice').textContent=b.action ? attackName(b.action.name) : '';
+  el('feedback').textContent=visualTime<feedbackUntil?feedback:'';
+}
+
+function react(event) {
+  art.add(event);
+  sound.play(event.type,event.heavy);
+  const message = { parry:'Parried', heal:'Health restored', victory:'Boss defeated' }[event.type];
+  if (message) { feedback = message; feedbackUntil = visualTime+1; }
+}
+
+function input() {
+  const controls = { move:Number(held('KeyD'))-Number(held('KeyA')), block:held('KeyL','Mouse2') || pressed('KeyL','Mouse2'),
+    jump:pressed('Space'), light:pressed('KeyJ','Mouse0'), heavy:pressed('KeyK'),
+    dash:pressed('ShiftLeft'), heal:pressed('KeyQ') };
+  just.clear();
+  return controls;
+}
+
+document.addEventListener('click', event => {
+  const target = event.target.closest('button');
+  if (!target || target.disabled) return;
+  sound.ready();
+  if (target.dataset.mode) { selectMode(target.dataset.mode); return; }
+  switch(target.dataset.action) {
+    case 'play-nav': if (state === 'lab') home(); break;
+    case 'home': home(); break;
+    case 'start': if (mode === 'simulation') simulation(); else start(true); break;
+    case 'simulate': {
+      const field = el('sim-seed');
+      if (!field.reportValidity()) return;
+      style = el('sim-style').value;
+      simPolicy = el('sim-policy').value;
+      start(true, field.value === '' ? undefined : field.valueAsNumber);
+      break;
+    }
+    case 'pause': pause(); break;
+    case 'resume': close(); break;
+    case 'restart': start(); break;
+    case 'settings': if (state === 'lab') home(); settings(); break;
+    case 'controls': if (state === 'lab') home(); controls(); break;
+    case 'back': if (state === 'fight') pause(); else close(); break;
+    case 'lab': showLab(); break;
+    case 'lab-confirm': enterLab(); break;
+    case 'lab-benchmark': labKind = 'benchmark'; refreshLab(); break;
+    case 'lab-human': labKind = 'human'; refreshLab(); break;
+    case 'export': exportHuman(); break;
+    case 'upgrade': progress(target.dataset.upgrade); break;
+    case 'advance': progress(null); break;
+    case 'reset-prompt':
+      open('reset','<h2>Reset learning?</h2><p>The Sovereign will start with fresh tactical weights.</p>'+buttons(button('reset','Reset Learning',true),button('settings','Cancel')));
+      break;
+    case 'reset':
+      model = new Bandit();
+      if (fight && mode !== 'simulation') { fight.model = model; fight.decision = null; }
+      save();
+      settings();
+      break;
+  }
+});
+document.addEventListener('input',event => {
+  if (event.target.id === 'volume') {
+    preferences.volume = Number(event.target.value);
+    sound.setVolume(preferences.volume);
+    save();
+  }
+  if (event.target.id === 'reduced') { preferences.reduced = event.target.checked; save(); }
+});
+document.addEventListener('change',event => {
+  if (event.target.id === 'lab-style') { labStyle = event.target.value; refreshLab(); el('lab-style').focus(); }
+});
+window.addEventListener('keydown',event => {
+  if (event.code === 'Tab' && dialog) {
+    const items = [...panel.querySelectorAll('button:not(:disabled),select,input,a[href]')];
+    if (!items.length) return;
+    if (event.shiftKey && (document.activeElement===items[0] || document.activeElement===panel)) {
+      event.preventDefault(); items.at(-1).focus();
+    } else if (!event.shiftKey && document.activeElement===items.at(-1)) {
+      event.preventDefault(); items[0].focus();
+    }
+  }
+  if (event.repeat && event.code !== 'Tab') { if (state==='fight' && !dialog && boundKeys.has(event.code)) event.preventDefault(); return; }
+  if (event.code === 'Escape') {
+    if (dialog === 'pause') close();
+    else if (dialog && !ending) { if (state==='fight') pause(); else close(); }
+    else if (state==='fight') pause();
+    else if (state==='lab') home();
+    return;
+  }
+  if (event.code === 'KeyR' && dialog === 'outcome' && ending.kind !== 'victory') { start(); return; }
+  if (event.code === 'Slash' && state !== 'lab' && !ending && (!dialog || dialog==='pause')) { event.preventDefault(); controls(); return; }
+  if (state==='fight' && !dialog && !ending && boundKeys.has(event.code)) {
+    event.preventDefault();
+    keys.add(event.code);
+    just.add(event.code);
+  }
+});
+window.addEventListener('keyup',event=>keys.delete(event.code));
+stage.addEventListener('pointerdown',event => {
+  if (state!=='fight' || dialog || ending || event.target.closest('button') || ![0,2].includes(event.button)) return;
+  event.preventDefault();
+  keys.add('Mouse'+event.button);
+  just.add('Mouse'+event.button);
+  sound.ready();
+});
+window.addEventListener('pointerup',event=>keys.delete('Mouse'+event.button));
+stage.addEventListener('contextmenu',event=>event.preventDefault());
+window.addEventListener('blur',()=>{ keys.clear(); just.clear(); });
+
+function frame(now) {
+  const dt = Math.min(.10, (now-(ticker || now))/1000);
+  ticker = now;
+  if (!dialog || state==='home') visualTime += dt;
+  if (state === 'fight' && !dialog && !ending) {
+    accumulator += dt;
+    while (accumulator >= STEP && !ending) {
+      const frozen = fight.freeze > 0;
+      if (frozen) fight.tick();
+      else fight.tick(pilot ? pilot.input(fight) : input());
+      accumulator -= STEP;
+      for (const event of fight.drain()) react(event);
+      if (fight.status !== 'fight') {
+        ending ={ kind:fight.status, elapsed:0 };
+        if (!pilot) {
+          preferences.human.push(fightRecord(fight,'human'));
+          preferences.human = preferences.human.slice(-50);
+          save();
+        }
+      }
+    }
+  }
+  if (state === 'fight') {
+    if (ending && !dialog) {
+      ending.elapsed += dt;
+      if (ending.elapsed >= (ending.kind==='victory'?1.4:1.16)) showOutcome();
+    }
+    hud();
+  }
+  if (state !== 'lab') {
+    art.render(visualTime,fight,ending,(dialog && state!=='home') ? 0 : dt,preferences.reduced,state==='home');
+  }
+  requestAnimationFrame(frame);
+}
+
+save();
+requestAnimationFrame(frame);

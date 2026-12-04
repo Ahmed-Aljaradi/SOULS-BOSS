@@ -1,0 +1,1208 @@
+{
+  "protocol": {
+    "seeds": 12,
+    "rounds": 8,
+    "level": 2,
+    "limit": 75,
+    "switchTime": 9
+  },
+  "results": {
+    "fixed": {
+      "all": {
+        "n": 480,
+        "bossWins": 439,
+        "playerWins": 41,
+        "timeouts": 0,
+        "counts": {
+          "Pressure": 1773,
+          "Intercept": 607,
+          "Feint": 865,
+          "Skybreaker": 823,
+          "Siege": 553
+        },
+        "updates": 0,
+        "bossDamage": 226.95833333333334,
+        "playerDamage": 265.14375,
+        "duration": 17.407534722222444,
+        "reward": [
+          {
+            "n": 1919,
+            "mean": 0.1298967716320505
+          },
+          {
+            "n": 1809,
+            "mean": 0.22198715417620896
+          },
+          {
+            "n": 781,
+            "mean": 0.14546003292482204
+          },
+          {
+            "n": 106,
+            "mean": 0.12553009883198557
+          },
+          {
+            "n": 6,
+            "mean": 0.05063492063492062
+          },
+          null,
+          null,
+          null
+        ],
+        "afterSwitch": [
+          {
+            "n": 91,
+            "mean": 0.13851386708529556
+          },
+          {
+            "n": 89,
+            "mean": 0.26169074371321566
+          },
+          {
+            "n": 75,
+            "mean": 0.2334603174603175
+          },
+          {
+            "n": 66,
+            "mean": 0.16552669552669558
+          },
+          {
+            "n": 45,
+            "mean": 0.13075132275132278
+          },
+          {
+            "n": 22,
+            "mean": 0.19993506493506494
+          },
+          {
+            "n": 7,
+            "mean": -0.20421768707482993
+          },
+          {
+            "n": 4,
+            "mean": 0.10821428571428576
+          }
+        ],
+        "adaptationDecisions": 1
+      },
+      "styles": {
+        "aggressive": {
+          "n": 96,
+          "bossWins": 96,
+          "playerWins": 0,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 307,
+            "Intercept": 95,
+            "Feint": 162,
+            "Skybreaker": 146,
+            "Siege": 92
+          },
+          "updates": 0,
+          "bossDamage": 219.02083333333334,
+          "playerDamage": 238.32291666666666,
+          "duration": 15.417187500000274,
+          "reward": [
+            {
+              "n": 383,
+              "mean": 0.1509324878776576
+            },
+            {
+              "n": 349,
+              "mean": 0.26385727930140573
+            },
+            {
+              "n": 69,
+              "mean": 0.18580400276052453
+            },
+            {
+              "n": 1,
+              "mean": 0.14285714285714285
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "defensive": {
+          "n": 96,
+          "bossWins": 70,
+          "playerWins": 26,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 400,
+            "Intercept": 163,
+            "Feint": 205,
+            "Skybreaker": 194,
+            "Siege": 148
+          },
+          "updates": 0,
+          "bossDamage": 219.59375,
+          "playerDamage": 296.2291666666667,
+          "duration": 19.791319444444536,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.03738095238095233
+            },
+            {
+              "n": 367,
+              "mean": 0.1979083949656158
+            },
+            {
+              "n": 269,
+              "mean": 0.1332483625420428
+            },
+            {
+              "n": 84,
+              "mean": 0.1267743764172335
+            },
+            {
+              "n": 6,
+              "mean": 0.05063492063492062
+            },
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "evasive": {
+          "n": 96,
+          "bossWins": 88,
+          "playerWins": 8,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 349,
+            "Intercept": 109,
+            "Feint": 173,
+            "Skybreaker": 161,
+            "Siege": 101
+          },
+          "updates": 0,
+          "bossDamage": 236.30208333333334,
+          "playerDamage": 274.3854166666667,
+          "duration": 17.2350694444447,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.163139880952381
+            },
+            {
+              "n": 373,
+              "mean": 0.19791778373547858
+            },
+            {
+              "n": 134,
+              "mean": 0.13891613361762625
+            },
+            {
+              "n": 2,
+              "mean": 0.15047619047619049
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "balanced": {
+          "n": 96,
+          "bossWins": 91,
+          "playerWins": 5,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 376,
+            "Intercept": 126,
+            "Feint": 169,
+            "Skybreaker": 167,
+            "Siege": 116
+          },
+          "updates": 0,
+          "bossDamage": 235.03125,
+          "playerDamage": 262.6666666666667,
+          "duration": 18.224826388889092,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.13691716269841267
+            },
+            {
+              "n": 372,
+              "mean": 0.23686507936507978
+            },
+            {
+              "n": 182,
+              "mean": 0.16063840920983785
+            },
+            {
+              "n": 16,
+              "mean": 0.07136904761904762
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "switching": {
+          "n": 96,
+          "bossWins": 94,
+          "playerWins": 2,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 341,
+            "Intercept": 114,
+            "Feint": 156,
+            "Skybreaker": 155,
+            "Siege": 96
+          },
+          "updates": 0,
+          "bossDamage": 224.84375,
+          "playerDamage": 254.11458333333334,
+          "duration": 16.369270833333562,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.16116815476190463
+            },
+            {
+              "n": 348,
+              "mean": 0.21528461959496478
+            },
+            {
+              "n": 127,
+              "mean": 0.13455943007124108
+            },
+            {
+              "n": 3,
+              "mean": 0.3571428571428572
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            {
+              "n": 91,
+              "mean": 0.13851386708529556
+            },
+            {
+              "n": 89,
+              "mean": 0.26169074371321566
+            },
+            {
+              "n": 75,
+              "mean": 0.2334603174603175
+            },
+            {
+              "n": 66,
+              "mean": 0.16552669552669558
+            },
+            {
+              "n": 45,
+              "mean": 0.13075132275132278
+            },
+            {
+              "n": 22,
+              "mean": 0.19993506493506494
+            },
+            {
+              "n": 7,
+              "mean": -0.20421768707482993
+            },
+            {
+              "n": 4,
+              "mean": 0.10821428571428576
+            }
+          ],
+          "adaptationDecisions": 1
+        }
+      },
+      "rounds": [
+        {
+          "bossRate": 0.9166666666666666,
+          "n": 572,
+          "reward": 0.14874625374625405
+        },
+        {
+          "bossRate": 0.9166666666666666,
+          "n": 589,
+          "reward": 0.15814293799013707
+        },
+        {
+          "bossRate": 0.9,
+          "n": 579,
+          "reward": 0.16013487951311817
+        },
+        {
+          "bossRate": 0.95,
+          "n": 579,
+          "reward": 0.16842174520931055
+        },
+        {
+          "bossRate": 0.9333333333333333,
+          "n": 574,
+          "reward": 0.17633565621370528
+        },
+        {
+          "bossRate": 0.9166666666666666,
+          "n": 575,
+          "reward": 0.1754956521739134
+        },
+        {
+          "bossRate": 0.8833333333333333,
+          "n": 572,
+          "reward": 0.18919663669663717
+        },
+        {
+          "bossRate": 0.9,
+          "n": 581,
+          "reward": 0.17082698139496788
+        }
+      ]
+    },
+    "random": {
+      "all": {
+        "n": 480,
+        "bossWins": 422,
+        "playerWins": 58,
+        "timeouts": 0,
+        "counts": {
+          "Pressure": 991,
+          "Intercept": 891,
+          "Feint": 918,
+          "Skybreaker": 881,
+          "Siege": 940
+        },
+        "updates": 0,
+        "bossDamage": 222.9125,
+        "playerDamage": 269.84375,
+        "duration": 17.719166666666847,
+        "reward": [
+          {
+            "n": 1919,
+            "mean": 0.11519466984292412
+          },
+          {
+            "n": 1715,
+            "mean": 0.2234524503679029
+          },
+          {
+            "n": 844,
+            "mean": 0.1391621530128641
+          },
+          {
+            "n": 133,
+            "mean": 0.060336555674901565
+          },
+          {
+            "n": 10,
+            "mean": -0.06914285714285713
+          },
+          null,
+          null,
+          null
+        ],
+        "afterSwitch": [
+          {
+            "n": 81,
+            "mean": 0.35850676072898296
+          },
+          {
+            "n": 71,
+            "mean": 0.11610999329309192
+          },
+          {
+            "n": 68,
+            "mean": 0.13921568627450986
+          },
+          {
+            "n": 59,
+            "mean": 0.23995157384987892
+          },
+          {
+            "n": 46,
+            "mean": 0.24306418219461695
+          },
+          {
+            "n": 27,
+            "mean": 0.040017636684303366
+          },
+          {
+            "n": 10,
+            "mean": 0.17704761904761904
+          },
+          {
+            "n": 3,
+            "mean": 0.25539682539682546
+          }
+        ],
+        "adaptationDecisions": 1
+      },
+      "styles": {
+        "aggressive": {
+          "n": 96,
+          "bossWins": 95,
+          "playerWins": 1,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 174,
+            "Intercept": 136,
+            "Feint": 153,
+            "Skybreaker": 144,
+            "Siege": 150
+          },
+          "updates": 0,
+          "bossDamage": 207.46875,
+          "playerDamage": 237.90625,
+          "duration": 14.80052083333355,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.12683035714285726
+            },
+            {
+              "n": 302,
+              "mean": 0.26581677704194295
+            },
+            {
+              "n": 69,
+              "mean": 0.16528640441683917
+            },
+            {
+              "n": 2,
+              "mean": -0.28357142857142853
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "defensive": {
+          "n": 96,
+          "bossWins": 63,
+          "playerWins": 33,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 253,
+            "Intercept": 231,
+            "Feint": 248,
+            "Skybreaker": 231,
+            "Siege": 237
+          },
+          "updates": 0,
+          "bossDamage": 224.34375,
+          "playerDamage": 309.53125,
+          "duration": 21.60694444444448,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.06272569444444444
+            },
+            {
+              "n": 376,
+              "mean": 0.17522163120567352
+            },
+            {
+              "n": 315,
+              "mean": 0.10033711262282688
+            },
+            {
+              "n": 115,
+              "mean": 0.0688405797101449
+            },
+            {
+              "n": 10,
+              "mean": -0.06914285714285713
+            },
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "evasive": {
+          "n": 96,
+          "bossWins": 87,
+          "playerWins": 9,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 182,
+            "Intercept": 179,
+            "Feint": 172,
+            "Skybreaker": 161,
+            "Siege": 190
+          },
+          "updates": 0,
+          "bossDamage": 238.54166666666666,
+          "playerDamage": 276.6770833333333,
+          "duration": 17.46354166666691,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.1532366071428572
+            },
+            {
+              "n": 369,
+              "mean": 0.2187688734030199
+            },
+            {
+              "n": 131,
+              "mean": 0.1456488549618321
+            },
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "balanced": {
+          "n": 96,
+          "bossWins": 86,
+          "playerWins": 10,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 203,
+            "Intercept": 195,
+            "Feint": 180,
+            "Skybreaker": 195,
+            "Siege": 202
+          },
+          "updates": 0,
+          "bossDamage": 232.51041666666666,
+          "playerDamage": 271.6354166666667,
+          "duration": 19.055381944444587,
+          "reward": [
+            {
+              "n": 383,
+              "mean": 0.12235111276886733
+            },
+            {
+              "n": 365,
+              "mean": 0.2359412915851273
+            },
+            {
+              "n": 212,
+              "mean": 0.15178796046720575
+            },
+            {
+              "n": 15,
+              "mean": 0.08758730158730159
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "switching": {
+          "n": 96,
+          "bossWins": 91,
+          "playerWins": 5,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 179,
+            "Intercept": 150,
+            "Feint": 165,
+            "Skybreaker": 150,
+            "Siege": 161
+          },
+          "updates": 0,
+          "bossDamage": 211.69791666666666,
+          "playerDamage": 253.46875,
+          "duration": 15.669444444444627,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.11084821428571429
+            },
+            {
+              "n": 303,
+              "mean": 0.23173817381738193
+            },
+            {
+              "n": 117,
+              "mean": 0.1981440781440782
+            },
+            {
+              "n": 1,
+              "mean": -0.6385714285714285
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            {
+              "n": 81,
+              "mean": 0.35850676072898296
+            },
+            {
+              "n": 71,
+              "mean": 0.11610999329309192
+            },
+            {
+              "n": 68,
+              "mean": 0.13921568627450986
+            },
+            {
+              "n": 59,
+              "mean": 0.23995157384987892
+            },
+            {
+              "n": 46,
+              "mean": 0.24306418219461695
+            },
+            {
+              "n": 27,
+              "mean": 0.040017636684303366
+            },
+            {
+              "n": 10,
+              "mean": 0.17704761904761904
+            },
+            {
+              "n": 3,
+              "mean": 0.25539682539682546
+            }
+          ],
+          "adaptationDecisions": 1
+        }
+      },
+      "rounds": [
+        {
+          "bossRate": 0.8166666666666667,
+          "n": 603,
+          "reward": 0.15249309010503065
+        },
+        {
+          "bossRate": 0.8833333333333333,
+          "n": 588,
+          "reward": 0.16310414642047305
+        },
+        {
+          "bossRate": 0.9166666666666666,
+          "n": 540,
+          "reward": 0.15831657848324526
+        },
+        {
+          "bossRate": 0.9333333333333333,
+          "n": 577,
+          "reward": 0.17455558306511554
+        },
+        {
+          "bossRate": 0.85,
+          "n": 591,
+          "reward": 0.14240190153895751
+        },
+        {
+          "bossRate": 0.9,
+          "n": 580,
+          "reward": 0.16084072249589532
+        },
+        {
+          "bossRate": 0.8333333333333334,
+          "n": 581,
+          "reward": 0.14415375788869778
+        },
+        {
+          "bossRate": 0.9,
+          "n": 561,
+          "reward": 0.16719633307868628
+        }
+      ]
+    },
+    "adaptive": {
+      "all": {
+        "n": 480,
+        "bossWins": 449,
+        "playerWins": 31,
+        "timeouts": 0,
+        "counts": {
+          "Pressure": 1463,
+          "Intercept": 542,
+          "Feint": 588,
+          "Skybreaker": 1231,
+          "Siege": 626
+        },
+        "updates": 4450,
+        "bossDamage": 219.26875,
+        "playerDamage": 256.81458333333336,
+        "duration": 17.01604166666684,
+        "reward": [
+          {
+            "n": 1920,
+            "mean": 0.11536855158730173
+          },
+          {
+            "n": 1677,
+            "mean": 0.24001249396598306
+          },
+          {
+            "n": 748,
+            "mean": 0.16027056277056326
+          },
+          {
+            "n": 97,
+            "mean": 0.1823514972999509
+          },
+          {
+            "n": 8,
+            "mean": 0.09654761904761906
+          },
+          null,
+          null,
+          null
+        ],
+        "afterSwitch": [
+          {
+            "n": 78,
+            "mean": 0.27553724053724066
+          },
+          {
+            "n": 66,
+            "mean": 0.2588239538239539
+          },
+          {
+            "n": 61,
+            "mean": 0.08534738485558159
+          },
+          {
+            "n": 54,
+            "mean": 0.09404761904761909
+          },
+          {
+            "n": 36,
+            "mean": 0.12325396825396824
+          },
+          {
+            "n": 21,
+            "mean": 0.008412698412698422
+          },
+          {
+            "n": 7,
+            "mean": 0.028639455782312934
+          },
+          {
+            "n": 1,
+            "mean": 0.2866666666666667
+          }
+        ],
+        "adaptationDecisions": 1
+      },
+      "styles": {
+        "aggressive": {
+          "n": 96,
+          "bossWins": 96,
+          "playerWins": 0,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 193,
+            "Intercept": 88,
+            "Feint": 48,
+            "Skybreaker": 378,
+            "Siege": 43
+          },
+          "updates": 750,
+          "bossDamage": 211.85416666666666,
+          "playerDamage": 225.375,
+          "duration": 14.703819444444656,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.18028893849206348
+            },
+            {
+              "n": 299,
+              "mean": 0.3222822105430802
+            },
+            {
+              "n": 66,
+              "mean": 0.16634199134199132
+            },
+            {
+              "n": 1,
+              "mean": 0.35809523809523813
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "defensive": {
+          "n": 96,
+          "bossWins": 83,
+          "playerWins": 13,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 266,
+            "Intercept": 80,
+            "Feint": 220,
+            "Skybreaker": 315,
+            "Siege": 184
+          },
+          "updates": 1065,
+          "bossDamage": 220.19791666666666,
+          "playerDamage": 278.9583333333333,
+          "duration": 19.514236111111217,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.07897941468253981
+            },
+            {
+              "n": 362,
+              "mean": 0.1975295974743489
+            },
+            {
+              "n": 242,
+              "mean": 0.15819362455726077
+            },
+            {
+              "n": 69,
+              "mean": 0.15808143547273976
+            },
+            {
+              "n": 8,
+              "mean": 0.09654761904761906
+            },
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "evasive": {
+          "n": 96,
+          "bossWins": 90,
+          "playerWins": 6,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 361,
+            "Intercept": 100,
+            "Feint": 66,
+            "Skybreaker": 228,
+            "Siege": 139
+          },
+          "updates": 894,
+          "bossDamage": 235.75,
+          "playerDamage": 272.7395833333333,
+          "duration": 17.460069444444667,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.11775173611111107
+            },
+            {
+              "n": 367,
+              "mean": 0.22560399636693937
+            },
+            {
+              "n": 142,
+              "mean": 0.16913145539906113
+            },
+            {
+              "n": 1,
+              "mean": 0.6866666666666666
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "balanced": {
+          "n": 96,
+          "bossWins": 94,
+          "playerWins": 2,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 415,
+            "Intercept": 171,
+            "Feint": 117,
+            "Skybreaker": 142,
+            "Siege": 115
+          },
+          "updates": 960,
+          "bossDamage": 226.65625,
+          "playerDamage": 255.21875,
+          "duration": 18.28263888888905,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.10528273809523818
+            },
+            {
+              "n": 357,
+              "mean": 0.2400693610777647
+            },
+            {
+              "n": 194,
+              "mean": 0.17942562592047145
+            },
+            {
+              "n": 25,
+              "mean": 0.21796190476190475
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "adaptationDecisions": null
+        },
+        "switching": {
+          "n": 96,
+          "bossWins": 86,
+          "playerWins": 10,
+          "timeouts": 0,
+          "counts": {
+            "Pressure": 228,
+            "Intercept": 103,
+            "Feint": 137,
+            "Skybreaker": 168,
+            "Siege": 145
+          },
+          "updates": 781,
+          "bossDamage": 201.88541666666666,
+          "playerDamage": 251.78125,
+          "duration": 15.119444444444612,
+          "reward": [
+            {
+              "n": 384,
+              "mean": 0.09453993055555561
+            },
+            {
+              "n": 292,
+              "mean": 0.2264774951076321
+            },
+            {
+              "n": 104,
+              "mean": 0.11342032967032968
+            },
+            {
+              "n": 1,
+              "mean": 0.2866666666666667
+            },
+            null,
+            null,
+            null,
+            null
+          ],
+          "afterSwitch": [
+            {
+              "n": 78,
+              "mean": 0.27553724053724066
+            },
+            {
+              "n": 66,
+              "mean": 0.2588239538239539
+            },
+            {
+              "n": 61,
+              "mean": 0.08534738485558159
+            },
+            {
+              "n": 54,
+              "mean": 0.09404761904761909
+            },
+            {
+              "n": 36,
+              "mean": 0.12325396825396824
+            },
+            {
+              "n": 21,
+              "mean": 0.008412698412698422
+            },
+            {
+              "n": 7,
+              "mean": 0.028639455782312934
+            },
+            {
+              "n": 1,
+              "mean": 0.2866666666666667
+            }
+          ],
+          "adaptationDecisions": 1
+        }
+      },
+      "rounds": [
+        {
+          "bossRate": 0.9,
+          "n": 607,
+          "reward": 0.1406425041186163
+        },
+        {
+          "bossRate": 0.9,
+          "n": 540,
+          "reward": 0.1597954144620814
+        },
+        {
+          "bossRate": 0.9333333333333333,
+          "n": 528,
+          "reward": 0.1788428932178935
+        },
+        {
+          "bossRate": 0.95,
+          "n": 572,
+          "reward": 0.18702297702297754
+        },
+        {
+          "bossRate": 0.9666666666666667,
+          "n": 560,
+          "reward": 0.17869812925170114
+        },
+        {
+          "bossRate": 0.95,
+          "n": 518,
+          "reward": 0.18727615370472545
+        },
+        {
+          "bossRate": 0.9666666666666667,
+          "n": 543,
+          "reward": 0.20579496623695553
+        },
+        {
+          "bossRate": 0.9166666666666666,
+          "n": 582,
+          "reward": 0.13824578628702341
+        }
+      ]
+    }
+  }
+}
