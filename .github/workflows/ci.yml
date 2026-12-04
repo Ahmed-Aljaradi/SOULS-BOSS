@@ -28,6 +28,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.publish.outputs.page_url }}
     permissions:
       contents: read
       pages: write
@@ -53,3 +55,29 @@ jobs:
           path: web
       - uses: actions/deploy-pages@v4
         id: publish
+  verify-live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      SB_BASE_URL: ${{ needs.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Verify deployed downloads
+        run: |
+          site="${SB_BASE_URL%/}"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 "$site/output/pdf/souls-boss-user-guide.pdf" -o /tmp/souls-boss-guide.pdf
+          cmp /tmp/souls-boss-guide.pdf output/pdf/souls-boss-user-guide.pdf
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 "$site/docs/benchmark-decisions.jsonl.gz" -o /tmp/souls-boss-decisions.jsonl.gz
+          cmp /tmp/souls-boss-decisions.jsonl.gz docs/benchmark-decisions.jsonl.gz
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: live-browser-test-results
+          path: test-results/
