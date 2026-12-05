@@ -24,7 +24,7 @@ const effects = {
   footBoss:'armoredStep', jump:'jump', doubleJump:'doubleJump', land:'land', drop:'step',
   dash:'dash', swordMiss:'miss', bossHit:'hit', playerHit:'hurt', parryFail:'failedParry', parry:'parry',
   healStart:'flask', heal:'heal', critical:'critical', postureBreak:'posture', stagger:'stagger',
-  shock:'slam', levelUp:'levelUp', defeat:'death', victory:'bossDefeat'
+  shock:'slam', levelUp:'levelUp', defeatTitle:'death', victory:'bossDefeat'
 };
 
 function ramp(param, value, now, seconds) {
@@ -65,7 +65,7 @@ export class Sound {
     this.phase = 1;
     this.paused = false;
     this.buffers = new Map();
-    this.voices = new Set();
+    this.voices = new Map();
     this.sessions = {menu:null,battle:null,ambient:null,stinger:null};
     this.lastVariant = new Map();
     this.embedded = null;
@@ -76,7 +76,8 @@ export class Sound {
     this.embedded ??= JSON.parse(document.getElementById('offline-audio')?.textContent || '{}');
     const embedded = this.embedded[name];
     if (embedded) return Promise.resolve(Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)).buffer);
-    return fetch('assets/audio/'+name+'.mp3', { credentials:'same-origin' }).then(response=>{
+    const revision = name==='effects' || name==='cathedral' ? '?v=2' : '';
+    return fetch('assets/audio/'+name+'.mp3'+revision, { credentials:'same-origin' }).then(response=>{
       if (!response.ok) throw new Error('Missing audio: '+name);
       return response.arrayBuffer();
     }).catch(()=>null);
@@ -127,6 +128,7 @@ export class Sound {
       this.buffer('effects').then(buffer=>{ this.effectsBuffer = buffer; });
       this.sync();
       this.buffer('entrance');
+      this.buffer('defeat');
       for (const name of battleFiles) this.buffer(name);
     }
     if (this.context.state !== 'running') this.context.resume().catch(()=>{});
@@ -157,25 +159,48 @@ export class Sound {
 
   setScene(scene) {
     if (this.scene === scene) return;
+    if (this.scene === 'defeat') this.fadeEffects(.14);
     this.scene = scene;
     if (this.context) this.sync();
   }
 
   beginFight() {
+    if (this.scene === 'defeat') this.fadeEffects(.14);
     this.scene = 'battle';
     this.phase = 1;
     this.steps = null;
     if (!this.context) return;
-    this.introUntil = this.context.currentTime+4.15;
+    const now = this.context.currentTime;
+    this.introUntil = now+4.15;
+    ramp(this.wet.gain,.22,now,.18);
     this.retire('battle',.38);
     this.sync();
     this.stinger('entrance',.67);
   }
 
   finish(outcome) {
+    if (outcome === 'defeat') {
+      this.retire('battle',.23);
+      this.retire('stinger',.22);
+      this.setScene('defeat');
+      if (!this.context) return;
+      const now = this.context.currentTime;
+      ramp(this.wet.gain,0,now,.31);
+      this.fadeEffects(.20);
+      return;
+    }
     this.setScene('ending');
     const theme = outcome === 'victory' ? 'victory' : 'defeat';
     this.stinger(theme,.84);
+  }
+
+  fadeEffects(seconds) {
+    if (!this.context) return;
+    const now = this.context.currentTime;
+    for (const [source,gain] of this.voices) {
+      ramp(gain.gain,0,now,seconds);
+      source.stop(now+seconds+.02);
+    }
   }
 
   sync() {
@@ -184,7 +209,7 @@ export class Sound {
     else this.retire('menu',.75);
     if (this.scene === 'battle') this.loop('battle',battleFiles,this.music,loopLength);
     else this.retire('battle',.68);
-    if (this.scene !== 'ending') this.retire('stinger',.36);
+    if (this.scene !== 'ending' && this.scene !== 'defeat') this.retire('stinger',.36);
     this.loop('ambient',['cathedral'],this.ambient);
     this.mix(.65);
   }
@@ -221,7 +246,7 @@ export class Sound {
     const t = this.context.currentTime;
     const { menu, battle, ambient } = this.sessions;
     if (menu?.gain) ramp(menu.gain.gain,this.scene==='lab'?.39:.64,t,seconds);
-    if (ambient?.gain) ramp(ambient.gain.gain,this.paused?.47:this.scene==='ending'?.26:.69,t,seconds);
+    if (ambient?.gain) ramp(ambient.gain.gain,this.paused ? .47 : this.scene==='defeat' ? .035 : this.scene==='ending' ? .26 : .69,t,seconds);
     if (battle?.gain) {
       const intro = (this.introUntil ?? 0)>t+seconds;
       ramp(battle.gain.gain,this.paused ? .20 : intro ? .39 : .87,t,seconds);
@@ -249,7 +274,7 @@ export class Sound {
     else session.gain.disconnect();
   }
 
-  stinger(name, volume) {
+  stinger(name, volume, delay = 0) {
     if (!this.context) return;
     this.retire('stinger',.26);
     const session = this.sessions.stinger = { tracks:[], gain:null, volume };
@@ -267,9 +292,9 @@ export class Sound {
         session.gain.disconnect();
         if (this.sessions.stinger === session) this.sessions.stinger = null;
       },{once:true});
-      const now = c.currentTime;
-      ramp(session.gain.gain,this.paused ? .15 : volume,now,.12);
-      source.start(now+.01);
+      const start = c.currentTime+delay+.01;
+      ramp(session.gain.gain,this.paused ? .15 : volume,start,.12);
+      source.start(start);
     });
   }
 
@@ -286,6 +311,7 @@ export class Sound {
       this.duck.gain.linearRampToValueAtTime(1,t+.53);
     }
     if (event.type === 'victory' || event.type === 'defeat' || event.type === 'timeout') this.finish(event.type);
+    if (event.type === 'defeatTitle') this.stinger('defeat',.62,.62);
     const cue = this.cueFor(event);
     if (cue) this.effect(cue,event);
   }
@@ -325,7 +351,7 @@ export class Sound {
     pan.pan.value = Number.isFinite(event.x) ? Math.max(-.68,Math.min(.68,(event.x-720)/690)) : 0;
     source.connect(gain).connect(pan).connect(this.soundEffects);
     if (!foot) pan.connect(this.room);
-    this.voices.add(source);
+    this.voices.set(source,gain);
     source.addEventListener('ended',()=>{
       this.voices.delete(source);
       source.disconnect();

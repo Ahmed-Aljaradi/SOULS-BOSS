@@ -29,11 +29,15 @@ test('audio unlock, battle stems, timed cues and mixer controls work in the game
     fight.nextTurn=Infinity;
     window.originalTracks=sound.sessions.battle.tracks.map(track=>track.source);
     window.heard=[];
+    window.deathTitles=[];
     const effect=sound.effect.bind(sound);
     sound.effect=(cue,event)=>{
       const before=sound.voices.size;
       effect(cue,event);
-      if (sound.voices.size>before) window.heard.push(cue);
+      if (sound.voices.size>before) {
+        window.heard.push(cue);
+        if (cue==='death') window.deathTitles.push(document.querySelector('#panel h2')?.textContent);
+      }
     };
   });
 
@@ -102,6 +106,10 @@ test('audio unlock, battle stems, timed cues and mixer controls work in the game
   await expect(page.getByRole('heading',{name:'YOU DIED'})).toBeVisible();
   await expect.poll(()=>audio(sound=>sound.sessions.stinger?.tracks[0]?.source.buffer.duration)).toBeGreaterThan(5.3);
   expect(await audio(()=>['phaseRoar','wrathRoar','bossDefeat','death'].every(name=>window.heard.includes(name)))).toBe(true);
+  expect(await audio(()=>window.deathTitles)).toEqual(['YOU DIED']);
+  await expect.poll(()=>audio(sound=>sound.sessions.ambient.gain.gain.value)).toBeLessThan(.05);
+  await page.getByRole('button',{name:'Retry'}).click();
+  await expect.poll(()=>audio(sound=>sound.wet.gain.value)).toBeGreaterThan(.20);
   expect(errors).toEqual([]);
 });
 

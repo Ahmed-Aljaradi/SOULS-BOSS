@@ -220,6 +220,7 @@ function showOutcome() {
       buttons(button('restart','Retry',true),button('home','Main Menu'));
   }
   open('outcome',html,ending.kind);
+  if (ending.kind === 'defeat') sound.play({type:'defeatTitle'});
 }
 
 function updateBar(id,value,max) {

@@ -403,18 +403,15 @@ def render_effects(renderer):
             ribbon.extend((samples,silence))
             frames += len(samples)+len(silence)
 
-    cue('step',.31,.32,*([(0,step(i,gain=.84,length=.24,high=4400)),
-                         (.025,steel(i,gain=.10,pitch=1.45,length=.13,low=700,high=4600))] for i in [1,2,3]))
+    cue('step',.31,.29,*([(0,step(i,length=.24,high=2400))] for i in [1,2,3]))
     cue('run',.31,.39,*([(0,step(i,gain=1,length=.24,low=125,high=5600)),
                          (.032,step(2,gain=.23,pitch=.84,length=.20))] for i in [2,1,3]))
-    cue('armoredStep',.50,.49,*([(0,step(i,gain=.53,pitch=.72,length=.34,high=4800)),
-                                (.02,drum(gain=.44,pitch=.64,length=.36,high=660)),
-                                (.042,steel(i+3,gain=.24,pitch=.80,length=.32,low=290,high=6500))] for i in [1,2,3]))
+    cue('armoredStep',.50,.39,*([(0,step(i,gain=.65,pitch=.72,length=.34,high=2050)),
+                                (.02,drum(gain=.54,pitch=.64,length=.36,high=620))] for i in [1,2,3]))
     cue('jump',.35,.47,[(0,step(1,gain=.90,pitch=1.24,length=.18)),(.034,sword(7,gain=.57,pitch=1.27,length=.24,low=610,high=5200))])
     cue('doubleJump',.45,.50,[(0,sword(4,gain=.62,pitch=1.49,length=.24,high=7100)),(.046,sword(9,gain=.60,pitch=1.32,length=.30)),
                               (.09,bell(gain=.09,pitch=2.46,length=.24,low=750))])
-    cue('land',.49,.53,*([(0,step(i,gain=1,pitch=.79,length=.29)),(.015,drum(gain=.38,pitch=.70,length=.42,high=520)),
-                          (.038,steel(i+2,gain=.14,length=.30,low=700,high=6700))] for i in [1,3]))
+    cue('land',.49,.53,*([(0,step(i,gain=1,pitch=.79,length=.29)),(.015,drum(gain=.38,pitch=.70,length=.42,high=520))] for i in [1,3]))
     cue('dash',.50,.57,[(0,sword(2,gain=.93,pitch=.8,length=.39,high=6700)),(.035,flame(gain=.22,pitch=1.45,length=.34,low=240,high=3300))],
         [(0,sword(5,gain=1,pitch=.82,length=.4)),(.017,step(3,gain=.45,pitch=1.22,length=.28))])
     cue('light',.37,.58,*([(0,sword(i,pitch=1.16,length=.29,low=280,high=10000))] for i in [1,4,8]))
@@ -442,8 +439,8 @@ def render_effects(renderer):
                            (.035,drum(gain=.93,pitch=.65,length=.80)),(.091,bell(gain=.21,pitch=.83,length=.84,low=240))])
     cue('critical',1.05,.81,[(0,steel(10,gain=.68,pitch=.71,length=.50)),(.027,drum(gain=1,pitch=.56,length=.82,high=930)),
                             (.119,roar(gain=.36,pitch=.92,length=.86,high=4200))])
-    cue('anticipate',.53,.50,*([(0,sword(i,gain=.73,pitch=.70,length=.39,low=360,high=6000,reverse=True)),
-                                (.075,steel(2,gain=.27,pitch=.64,length=.38,high=4800))] for i in [9,10]))
+    cue('anticipate',.53,.44,*([(0,roar(gain=.64,pitch=pitch,length=.41,low=150,high=1350,skip=.29)),
+                                (.06,drum(gain=.25,pitch=.79,length=.33,high=610,reverse=True))] for pitch in [.94,1.04]))
     cue('anticipateHeavy',.73,.53,[(0,roar(gain=.35,pitch=.92,length=.70,low=160,high=1700)),(.028,sword(3,gain=.49,pitch=.60,length=.66,reverse=True))])
     cue('slam',1.27,.82,[(0,drum(gain=1,pitch=.55,length=1.20,high=580)),(.018,step(3,gain=.63,pitch=.64,length=.61)),
                          (.09,steel(5,gain=.41,pitch=.58,length=.80,high=5000))])
@@ -467,8 +464,10 @@ def render_effects(renderer):
                          (.14,bell(gain=.21,pitch=2.21,length=.31,low=770,high=6400))])
     cue('heal',1.4,.59,[(0,bell(gain=.52,pitch=1.68,length=1.29,low=440)),(.13,bell(gain=.48,pitch=2.00,length=1.15,low=630)),
                         (.29,bell(gain=.40,pitch=2.52,length=1.09,low=720))])
-    cue('death',1.21,.76,[(0,step(2,gain=.82,pitch=.63,length=.57)),(.12,drum(gain=.58,pitch=.56,length=.93,high=720)),
-                          (.21,steel(4,gain=.47,pitch=.64,length=.66,high=4000))])
+    cue('death',2.06,.91,[(0,drum(gain=1,pitch=.52,length=1.29,low=42,high=690)),
+                          (.046,drum(gain=.35,pitch=.71,length=.66,low=100,high=1430)),
+                          (.15,bell(gain=.44,pitch=.78,length=1.84,low=120,high=2300)),
+                          (.36,bell(gain=.27,pitch=.69,length=1.67,low=95,high=1500))])
     cue('bossDefeat',2.0,.76,[(0,roar(gain=.72,pitch=.66,length=1.90,low=170)),(.18,drum(gain=.84,pitch=.47,length=1.68)),
                               (.28,steel(9,gain=.58,pitch=.62,length=1.39,high=6350))])
     cue('levelUp',1.76,.68,[(0,bell(gain=.52,pitch=1.41,length=1.66,low=410)),(.11,bell(gain=.57,pitch=1.78,length=1.56,low=570)),
@@ -479,7 +478,7 @@ def render_effects(renderer):
 
     length = 32*RATE
     ambience = np.zeros((length,2),dtype=np.float32)
-    for name, level, low, high in [('wind',.046,75,3500),('stone-air',.025,41,500),('fire-crackle',.022,360,6500)]:
+    for name, level, low, high in [('wind',.039,69,2300),('fire-crackle',.012,360,2050)]:
         source = next(renderer.inputs.glob(name+'.*'))
         track = renderer.decode(source,2)
         cross = min(round(.47*RATE),len(track)//3)
@@ -490,14 +489,10 @@ def render_effects(renderer):
         cut = np.tile(motif,(round((length+offset)/len(motif))+2,1))[offset:offset+length]
         cut = filter_band(cut,low,high)
         ambience += normalize(cut,level,level*4.5)
-    for second,pitch,volume in [(4.7,.70,.57),(15,.87,.45),(25.5,.63,.49)]:
-        distant = bell(gain=volume,pitch=pitch,length=4.0,low=145,high=2600)*.45
-        offset = round(second*RATE)
-        ambience[offset:offset+len(distant)] += distant[:,None]*np.array([.79,1.04])
     # Match the loop endpoints while keeping the ambience fully audible through the join.
     window = np.linspace(0,1,round(.75*RATE))[:,None]
     ambience[-len(window):] = ambience[-len(window):]*(1-window)+ambience[:1]*window
-    renderer.encode('cathedral',normalize(ambience,.067,.37),'72k')
+    renderer.encode('cathedral',normalize(ambience,.043,.23),'72k')
 
 
 def main():
