@@ -1,5 +1,6 @@
 """Assemble the browser-playable offline release from an esbuild IIFE bundle."""
 import argparse
+from base64 import b64encode
 import json
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -8,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[1]
 FILES=[
     'LICENSE','assets/crest.svg','assets/cathedral.webp','assets/wanderer-poses.png',
     'assets/sovereign-poses.png','assets/benchmark.json','docs/benchmark-decisions.jsonl.gz',
-    'output/pdf/souls-boss-user-guide.pdf',
+    'output/pdf/souls-boss-user-guide.pdf','docs/AUDIO.md','assets/audio/CREDITS.txt',
 ]
 
 
@@ -26,8 +27,12 @@ def main():
         raise ValueError('The JavaScript bundle contains an HTML script terminator')
     data=json.dumps(json.loads(read('assets/benchmark.json')),ensure_ascii=True).replace('<','\\u003c')
     html=read('index.html').replace('<link rel="stylesheet" href="style.css">','<style>\n'+read('style.css')+'\n</style>')
+    html=html.replace('  <link rel="preload" href="assets/audio/effects.mp3" as="fetch" crossorigin>\n','')
+    audio = json.dumps({path.stem:b64encode(path.read_bytes()).decode('ascii')
+                        for path in sorted((ROOT/'assets/audio').glob('*.mp3'))})
     html=html.replace('<script type="module" src="game/app.js"></script>',
-        '<script type="application/json" id="offline-benchmark">'+data+'</script>\n<script>\n'+bundle+'\n</script>')
+        '<script type="application/json" id="offline-benchmark">'+data+'</script>\n'+
+        '<script type="application/json" id="offline-audio">'+audio+'</script>\n<script>\n'+bundle+'\n</script>')
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with ZipFile(args.output,'w',compression=ZIP_DEFLATED) as archive:
         archive.writestr('PLAY.html',html)

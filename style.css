@@ -85,6 +85,7 @@ kbd{font:600 10px var(--body);padding:2px 6px;min-width:20px;text-align:center;b
 .controls dt{color:#e5d7c9}.controls dd{margin:0;white-space:nowrap}
 .setting{width:100%;max-width:430px;margin:0 auto 12px;display:flex;align-items:center;justify-content:space-between;gap:19px;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px;color:#e5d7c9}
 .setting input{accent-color:#d8b486;max-width:45%}
+.audio-credits{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
 select{font:inherit;background:#1d1d28;border:1px solid var(--border);padding:7px;color:#e9d3bd}
 .lab{padding:clamp(24px,5vw,65px);border:1px solid var(--border);background:radial-gradient(ellipse at 80% 0%,#292332,#12141f 60%)}
 .lab h1{text-shadow:none}.lab-lead{color:#bfb5bf;max-width:710px;font-size:14px;line-height:1.6}

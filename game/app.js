@@ -2,7 +2,7 @@ import { COMBAT_VERSION, Fight, STEP, phases, upgradeOptions } from './combat.js
 import { Bandit, strategies } from './learning.js';
 import { Duelist, fightRecord, presets, policies } from './simulation.js';
 import { ArenaArt, attackName } from './art.js';
-import { Sound } from './audio.js';
+import { Sound, audioChannels, readAudioSettings } from './audio.js';
 import { renderLab } from './research.js';
 
 const el = id => document.getElementById(id);
@@ -19,11 +19,12 @@ const reducedDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let preferences = {};
 try { preferences = JSON.parse(localStorage.getItem(STORAGE) || '{}') || {}; } catch {}
 preferences.best = Number.isSafeInteger(preferences.best) ? Math.max(0,preferences.best) : 0;
-preferences.volume = typeof preferences.volume === 'number' ? Math.min(1,Math.max(0,preferences.volume)) : .57;
+preferences.audio = readAudioSettings(preferences.audio,preferences.volume);
+delete preferences.volume;
 preferences.reduced ??= reducedDefault;
 preferences.human = Array.isArray(preferences.human) ? preferences.human.slice(-50) : [];
 let model = new Bandit(preferences.model);
-const sound = new Sound(preferences.volume);
+const sound = new Sound(preferences.audio);
 let mode = 'adaptive', style = 'balanced', simPolicy = 'adaptive', state = 'home', dialog = null;
 let fight, pilot, ending, report, dataRequest, previousPose;
 let labKind = 'benchmark', labStyle = 'all';
@@ -52,6 +53,7 @@ function screen(next) {
   el('home').hidden = next !== 'home';
   el('hud').hidden = next !== 'fight';
   nav(inLab ? 'lab' : 'play-nav');
+  if (next !== 'fight') sound.setScene(inLab ? 'lab' : 'menu');
 }
 
 function home() {
@@ -65,6 +67,7 @@ function home() {
 function open(name, html, cls = '') {
   if (overlay.hidden) lastFocus = document.activeElement;
   dialog = name;
+  sound.setPaused(state==='fight' && !ending);
   overlay.hidden = false;
   panel.className = 'panel '+cls;
   panel.innerHTML = html;
@@ -75,6 +78,7 @@ function open(name, html, cls = '') {
 
 function close() {
   dialog = null;
+  sound.setPaused(false);
   overlay.hidden = true;
   if (lastFocus instanceof HTMLElement && lastFocus.isConnected) lastFocus.focus();
   lastFocus = null;
@@ -102,6 +106,7 @@ function start(newRun = false, chosenSeed) {
   art.shake = 0;
   close();
   screen('fight');
+  sound.beginFight();
   if (!simulated) preferences.best = Math.max(level,preferences.best);
   save();
   hud();
@@ -135,9 +140,14 @@ function controls() {
 
 function settings() {
   if (ending) return;
-  open('settings','<h2>Settings</h2><label class="setting">Audio volume <input id="volume" type="range" min="0" max="1" step=".01" value="'+preferences.volume+
-    '"></label><label class="setting">Reduced motion <input type="checkbox" id="reduced" '+(preferences.reduced?'checked':'')+
-    '></label><p>Reset the adaptive model saved on this device.</p>'+buttons(button('reset-prompt','Reset Learning'),button('back','Back',true)));
+  const mixers = audioChannels.map(([key,label]) =>
+    '<label class="setting">'+label+' <input data-audio="'+key+'" type="range" min="0" max="1" step=".01" value="'+
+    preferences.audio[key]+'"></label>').join('');
+  open('settings','<h2>Settings</h2>'+mixers+'<label class="setting">Mute all audio <input data-audio="muted" type="checkbox" '+
+    (preferences.audio.muted?'checked':'')+'></label><label class="setting">Reduced motion <input type="checkbox" id="reduced" '+
+    (preferences.reduced?'checked':'')+'></label><p><a class="audio-credits" href="assets/audio/CREDITS.txt" target="_blank" rel="noopener">Audio credits</a></p>'+
+    '<p>Reset the adaptive model saved on this device.</p>'+
+    buttons(button('reset-prompt','Reset Learning'),button('back','Back',true)));
 }
 
 function simulation() {
@@ -191,6 +201,7 @@ function progress(key) {
   if (options.length && !options.some(u=>u.key===key)) return;
   if (key) build[key] = (build[key] || 0) + 1;
   level++;
+  sound.play({type:'levelUp'});
   start();
 }
 
@@ -257,7 +268,7 @@ function hud() {
 
 function react(event) {
   art.add(event);
-  sound.play(event.type,event.heavy,event);
+  sound.play(event);
   const message = { parry:'Perfect parry', postureBreak:feedback === 'Perfect parry' && visualTime < feedbackUntil ? 'Perfect parry · Posture broken' : 'Posture broken', critical:'Critical counter',
     phase:phases[event.phase-1], heal:'Health restored', victory:'Boss defeated' }[event.type];
   if (message) { feedback = message; feedbackUntil = visualTime+1; }
@@ -271,6 +282,11 @@ function input() {
   just.clear();
   return controls;
 }
+
+document.addEventListener('pointerdown', event=>{
+  if (event.isTrusted) sound.ready();
+}, {capture:true, passive:true});
+document.addEventListener('visibilitychange',()=>sound.setHidden(document.hidden));
 
 document.addEventListener('click', event => {
   const target = event.target.closest('button');
@@ -314,9 +330,10 @@ document.addEventListener('click', event => {
   }
 });
 document.addEventListener('input',event => {
-  if (event.target.id === 'volume') {
-    preferences.volume = Number(event.target.value);
-    sound.setVolume(preferences.volume);
+  const channel = event.target.dataset.audio;
+  if (channel) {
+    preferences.audio[channel] = channel==='muted' ? event.target.checked : Number(event.target.value);
+    sound.setSettings(preferences.audio);
     save();
   }
   if (event.target.id === 'reduced') { preferences.reduced = event.target.checked; save(); }
@@ -325,6 +342,7 @@ document.addEventListener('change',event => {
   if (event.target.id === 'lab-style') { labStyle = event.target.value; refreshLab(); el('lab-style').focus(); }
 });
 window.addEventListener('keydown',event => {
+  if (event.isTrusted && !event.repeat) sound.ready();
   if (event.code === 'Tab' && dialog) {
     const items = [...panel.querySelectorAll('button:not(:disabled),select,input,a[href]')];
     if (!items.length) return;
@@ -356,7 +374,6 @@ stage.addEventListener('pointerdown',event => {
   event.preventDefault();
   keys.add('Mouse'+event.button);
   just.add('Mouse'+event.button);
-  sound.ready();
 });
 window.addEventListener('pointerup',event=>keys.delete('Mouse'+event.button));
 stage.addEventListener('contextmenu',event=>event.preventDefault());
@@ -379,6 +396,7 @@ function frame(now) {
       else fight.tick(pilot ? pilot.input(fight) : input());
       accumulator -= STEP;
       for (const event of fight.drain()) react(event);
+      if (!frozen) sound.motion(fight);
       if (fight.status !== 'fight') {
         ending ={ kind:fight.status, elapsed:0 };
         if (!pilot) {

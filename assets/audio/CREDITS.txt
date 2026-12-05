@@ -1,0 +1,34 @@
+SOULS BOSS audio credits
+
+The SOULS BOSS score was composed for this game. The licensed sources below are incorporated into its rendered music, ambience, and sound effects.
+
+GeneralUser GS 2.0.3 by S. Christian Collins supplied sampled orchestral instruments for the original score. GeneralUser GS License v2.0 permits use in original music, private and commercial.
+https://schristiancollins.com/generaluser/
+https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt
+
+VocalSet: A Singing Voice Dataset by Julia Wilkins, Prem Seetharaman, Alison Wahl, and Bryan Pardo (ISMIR 2018), CC BY 4.0. Six recorded singers were excerpted, retuned, layered, and processed into an original choir arrangement. Source WAV subset mirrored by mblackman.
+https://zenodo.org/records/1442513
+https://github.com/mblackman/vocalset-vowel-voicebanks/blob/c48ab544e94e9788fec11be52b365026bb4a017c/source/ATTRIBUTION.md
+https://creativecommons.org/licenses/by/4.0/
+
+Wind Loop by AntumDeluge, based on wind recorded by Jonathan Shaw (InspectorJ), CC BY 3.0. Edited, equalized, and mixed into the cathedral loop.
+https://opengameart.org/node/101110
+https://freesound.org/people/InspectorJ/sounds/376415/
+https://creativecommons.org/licenses/by/3.0/
+
+The following CC0 1.0 samples were edited, layered, and mixed for the game.
+20 Sword Sound Effects by StarNinjas
+https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+Different steps and Deep Humidity by TinyWorlds
+https://lpc.opengameart.org/node/5701
+https://opengameart.org/content/deep-humidity
+Fire Staff Sound Effects by LEGIT Audio
+https://opengameart.org/content/fire-staff-sound-effects
+Fire Crackling by Stoner Games
+https://opengameart.org/content/fire-crackling
+CC0 Deep Monster Roar by trazzz123
+https://opengameart.org/content/cc0-deep-monster-roar
+Timpani and tubular bell recordings by Versilian Studios
+https://github.com/sgossner/VSCO-2-CE
+https://github.com/sgossner/VCSL
+https://creativecommons.org/publicdomain/zero/1.0/

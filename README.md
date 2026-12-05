@@ -39,6 +39,8 @@ The two lower stone platforms lead to the elevated choir platform. Jump through 
 
 After a victory, choose an upgrade and enter the next level with restored resources. Your personal best is the highest boss level you reached in human play. Retry restores the current bout and keeps its upgrades.
 
+Use Settings to adjust Master, Music, Sound Effects, and Ambient Volume or mute the mix. Sound starts with your first interaction.
+
 ## Run on Windows or locally
 
 Install Node.js 22 or newer. Open PowerShell in the checkout and start the static server.
@@ -94,4 +96,4 @@ flowchart LR
 
 ## License and attribution
 
-Copyright 2026 Ahmed Aljaradi. Original code is released under the [MIT License](LICENSE). The crest and synthesized audio were created for SOULS BOSS. The cathedral and original character sheets were produced using ImageGen, then registered and packed into the game’s pose atlases. [Art assets and animation workflow](docs/ART.md). The browser uses system serif and sans-serif fonts. The PDF uses standard PDF fonts. Playwright is a development dependency under Apache 2.0. No external game art, audio, or runtime asset service is used.
+Copyright 2026 Ahmed Aljaradi. Original code is released under the [MIT License](LICENSE). The crest and orchestral score were created for SOULS BOSS. The cathedral and original character sheets were produced using ImageGen, then registered and packed into the game’s pose atlases. [Art assets and animation workflow](docs/ART.md). The browser uses system serif and sans-serif fonts. The PDF uses standard PDF fonts. Playwright is a development dependency under Apache 2.0. The game serves all of its audio locally. [Audio system and sources](docs/AUDIO.md) · [Audio credits](assets/audio/CREDITS.txt).

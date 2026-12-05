@@ -162,6 +162,7 @@ export class Fight {
     if (hadParry && !p.parry) {
       p.parryCooldown = timings.parryRecovery;
       this.observe('parryFail');
+      this.emit('parryFail');
     }
     if (input.light || input.heavy) {
       p.buffer = { type:input.heavy ? 'heavy' : 'light', aim:input.aim, expires:this.time+timings.attackBuffer };
@@ -332,6 +333,8 @@ export class Fight {
         const boost = a.counter && a.type !== 'critical' ? 1.20 : 1;
         this.hitBoss(a.spec.damage * boost * (1 + .09 * (this.build.edge || 0)), strong, a.type === 'critical');
       }
+      const activeEnd = a.spec.wind+a.spec.live;
+      if (!a.hit && previous < activeEnd && a.t >= activeEnd) this.emit('swordMiss');
       if (a.t >= a.spec.end - .087 && p.buffer?.type === 'light' && a.type === 'light' &&
           this.playerAttack('light', (p.combo + 1) % attacks.length, p.buffer.aim)) {
         p.buffer = null;
@@ -354,7 +357,7 @@ export class Fight {
     if (a?.spec.guard && a.t >= a.wind && a.t <= a.wind + a.spec.live &&
         (this.player.x - b.x) * a.dir > 0) {
       a.counter = true;
-      this.emit('deflect', b.x, b.y + 86);
+      this.emit('deflect', b.x, b.y + 86, { guard:'boss' });
       if (!heavyAttack) {
         this.freeze = .047;
         return;
@@ -367,7 +370,10 @@ export class Fight {
     this.freeze = criticalHit ? .135 : heavyAttack ? .073 : .047;
     this.emit(criticalHit ? 'critical' : 'bossHit', b.x, b.y + 90, { damage: dealt, heavy: heavyAttack });
     this.addPosture(heavyAttack ? 17 : 8);
-    if (heavyAttack && recover) b.stun = Math.max(b.stun, .18);
+    if (heavyAttack && recover) {
+      b.stun = Math.max(b.stun, .18);
+      if (b.hp && !b.broken && !criticalHit) this.emit('stagger',b.x,b.y);
+    }
   }
 
   damageBoss(damage) {
@@ -423,6 +429,7 @@ export class Fight {
       p.parry = 0;
       p.parryCooldown = timings.parryRecovery;
       this.observe('parryFail');
+      this.emit('parryFail');
     }
     const dealt = Math.min(p.hp, Math.ceil(damage * (guarded ? .19 : 1)));
     p.hp -= dealt;
@@ -433,7 +440,7 @@ export class Fight {
     p.vx = direction(p.x - origin) * (guarded ? 175 : 452);
     p.action = null;
     this.freeze = .057;
-    this.emit(guarded ? 'deflect' : 'playerHit', p.x, p.y + 57, { damage: dealt, dir: direction(p.x-origin) });
+    this.emit(guarded ? 'deflect' : 'playerHit', p.x, p.y + 57, { damage: dealt, dir: direction(p.x-origin), guard:guarded?'player':undefined });
     return guarded ? 'guard' : 'hit';
   }
 
