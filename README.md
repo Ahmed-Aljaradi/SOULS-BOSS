@@ -8,7 +8,7 @@ The current build is on GitHub Pages and runs locally from this checkout. The v1
 
 A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sovereign, improve your build after each victory, and face an opponent that learns which tactics work against you. The playable game and headless experiment share the same deterministic combat engine.
 
-![Live duel in the ruined cathedral with the Wanderer and the Hollow Sovereign](output/playwright/arena.png)
+![The Wanderer faces the Hollow Sovereign in the ruined cathedral](docs/readme-cover.png)
 
 [Title screen](output/playwright/menu.png) · [Perfect parry](output/playwright/parry.png) · [v1.1.0 gameplay recording](output/playwright/duel.webm) · [Research Lab](output/playwright/research.png) · [Research methodology and limitations](docs/RESEARCH.md)
 
