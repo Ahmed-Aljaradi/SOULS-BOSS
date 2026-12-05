@@ -76,7 +76,7 @@ export class Sound {
     this.embedded ??= JSON.parse(document.getElementById('offline-audio')?.textContent || '{}');
     const embedded = this.embedded[name];
     if (embedded) return Promise.resolve(Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)).buffer);
-    const revision = name==='effects' || name==='cathedral' ? '?v=2' : '';
+    const revision = { effects:'?v=3', cathedral:'?v=2' }[name] ?? '';
     return fetch('assets/audio/'+name+'.mp3'+revision, { credentials:'same-origin' }).then(response=>{
       if (!response.ok) throw new Error('Missing audio: '+name);
       return response.arrayBuffer();

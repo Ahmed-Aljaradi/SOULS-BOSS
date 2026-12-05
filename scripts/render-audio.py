@@ -408,9 +408,10 @@ def render_effects(renderer):
                          (.032,step(2,gain=.23,pitch=.84,length=.20))] for i in [2,1,3]))
     cue('armoredStep',.50,.39,*([(0,step(i,gain=.65,pitch=.72,length=.34,high=2050)),
                                 (.02,drum(gain=.54,pitch=.64,length=.36,high=620))] for i in [1,2,3]))
-    cue('jump',.35,.47,[(0,step(1,gain=.90,pitch=1.24,length=.18)),(.034,sword(7,gain=.57,pitch=1.27,length=.24,low=610,high=5200))])
-    cue('doubleJump',.45,.50,[(0,sword(4,gain=.62,pitch=1.49,length=.24,high=7100)),(.046,sword(9,gain=.60,pitch=1.32,length=.30)),
-                              (.09,bell(gain=.09,pitch=2.46,length=.24,low=750))])
+    cue('jump',.35,.46,[(0,step(1,gain=.62,pitch=1.13,length=.13,low=100,high=1850)),
+                          (.015,sample('wind',gain=.80,pitch=1.25,length=.23,low=270,high=2800,skip=4.4))])
+    cue('doubleJump',.45,.47,[(0,sample('wind',gain=.64,pitch=1.33,length=.21,low=350,high=2900,skip=5.1)),
+                                (.049,sample('wind',gain=.80,pitch=1.73,length=.28,low=510,high=3500,skip=4.4))])
     cue('land',.49,.53,*([(0,step(i,gain=1,pitch=.79,length=.29)),(.015,drum(gain=.38,pitch=.70,length=.42,high=520))] for i in [1,3]))
     cue('dash',.50,.57,[(0,sword(2,gain=.93,pitch=.8,length=.39,high=6700)),(.035,flame(gain=.22,pitch=1.45,length=.34,low=240,high=3300))],
         [(0,sword(5,gain=1,pitch=.82,length=.4)),(.017,step(3,gain=.45,pitch=1.22,length=.28))])

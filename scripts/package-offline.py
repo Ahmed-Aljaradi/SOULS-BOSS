@@ -27,7 +27,7 @@ def main():
         raise ValueError('The JavaScript bundle contains an HTML script terminator')
     data=json.dumps(json.loads(read('assets/benchmark.json')),ensure_ascii=True).replace('<','\\u003c')
     html=read('index.html').replace('<link rel="stylesheet" href="style.css">','<style>\n'+read('style.css')+'\n</style>')
-    html=html.replace('  <link rel="preload" href="assets/audio/effects.mp3?v=2" as="fetch" crossorigin>\n','')
+    html=html.replace('  <link rel="preload" href="assets/audio/effects.mp3?v=3" as="fetch" crossorigin>\n','')
     audio = json.dumps({path.stem:b64encode(path.read_bytes()).decode('ascii')
                         for path in sorted((ROOT/'assets/audio').glob('*.mp3'))})
     html=html.replace('<script type="module" src="game/app.js"></script>',

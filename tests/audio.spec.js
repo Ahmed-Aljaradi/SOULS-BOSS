@@ -41,6 +41,12 @@ test('audio unlock, battle stems, timed cues and mixer controls work in the game
     };
   });
 
+  await page.keyboard.down('Space');
+  await page.waitForFunction(()=>window.heard.includes('jump'));
+  await page.keyboard.up('Space');
+  await page.keyboard.press('Space');
+  await expect.poll(()=>audio(()=>window.heard.includes('doubleJump'))).toBe(true);
+  expect(await audio(()=>window.heard.filter(cue=>['light','heavy','parry'].includes(cue)))).toEqual([]);
   await page.keyboard.press('KeyJ');
   await expect.poll(()=>audio(()=>window.heard.includes('light')&&window.heard.includes('miss'))).toBe(true);
   await audio((sound,{boss})=>{boss.hp=Math.floor(boss.maxHp*.62);});
