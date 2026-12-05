@@ -1,4 +1,4 @@
-import { COMBAT_VERSION, Fight, STEP, upgradeOptions } from './combat.js';
+import { COMBAT_VERSION, Fight, STEP, phases, upgradeOptions } from './combat.js';
 import { Bandit, strategies } from './learning.js';
 import { Duelist, fightRecord, presets, policies } from './simulation.js';
 import { ArenaArt, attackName } from './art.js';
@@ -13,7 +13,7 @@ const lab = el('lab');
 const art = new ArenaArt(el('arena'));
 const keys = new Set();
 const just = new Set();
-const boundKeys = new Set(['KeyA','KeyD','Space','KeyJ','KeyK','ShiftLeft','KeyL','KeyQ','KeyR','Escape','Slash']);
+const boundKeys = new Set(['KeyA','KeyD','ArrowDown','ArrowUp','KeyS','KeyW','Space','KeyJ','KeyK','ShiftLeft','KeyL','KeyQ','KeyR','Escape','Slash']);
 const STORAGE = 'souls-boss-v1';
 const reducedDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let preferences = {};
@@ -99,7 +99,7 @@ function start(newRun = false, chosenSeed) {
   keys.clear();
   just.clear();
   art.particles.length = art.bursts.length = 0;
-  art.camera = art.shake = 0;
+  art.shake = 0;
   close();
   screen('fight');
   if (!simulated) preferences.best = Math.max(level,preferences.best);
@@ -126,11 +126,11 @@ function pause() {
 
 function controls() {
   if (ending) return;
-  const rows = [['Move','A','D'],['Jump / double jump','Space'],['Light / combo','J','LMB'],['Heavy attack','K'],
+  const rows = [['Move','A','D'],['Jump / double jump','Space'],['Drop through platforms','\u2193','Space'],['Aim airborne strikes','\u2191','\u2193'],['Light / combo','J','LMB'],['Heavy attack','K'],
     ['Dodge / dash','Left Shift'],['Block / parry','L','RMB'],['Heal','Q'],['Pause','Esc'],['Retry after defeat','R']];
   open('controls','<h2>Controls</h2><dl class="controls">'+rows.map(([label,...caps])=>'<div><dt>'+label+
     '</dt><dd>'+caps.map(cap=>'<kbd>'+cap+'</kbd>').join(' ')+'</dd></div>').join('')+'</dl>'+
-    '<p>Tap guard just before a sword impact for a perfect parry. Hold to block. Orange warnings mark strikes or waves you must evade. Press light or heavy attack close to the boss when its posture breaks.</p>'+buttons(button('back','Back',true)));
+    '<p>Tap guard just before a sword impact for a perfect parry. Hold to block. Dashed amber warnings mark hazards you must evade. Aim up or down while attacking in the air. Press light or heavy attack close to a staggered boss for a critical counter.</p>'+buttons(button('back','Back',true)));
 }
 
 function settings() {
@@ -221,43 +221,52 @@ function updateBar(id,value,max) {
   bar.firstElementChild.style.transform = 'scaleX('+value/max+')';
 }
 
+function setText(node, value) {
+  if (node.textContent !== value) node.textContent = value;
+}
+
 function hud() {
   const { player:p,boss:b } = fight;
   updateBar('player-health',p.hp,p.maxHp);
   updateBar('player-stamina',p.stamina,p.maxStamina);
   updateBar('boss-health',b.hp,b.maxHp);
-  el('player-hp').textContent = Math.ceil(p.hp)+' / '+p.maxHp;
+  setText(el('player-hp'),Math.ceil(p.hp)+' / '+p.maxHp);
   const charges = el('charges');
   if (charges.dataset.value !== String(p.charges)) {
     charges.dataset.value = p.charges;
     charges.setAttribute('aria-label',p.charges+' healing charges');
     charges.innerHTML=Array.from({length:3},(_,i)=>'<i class="'+(i>=p.charges?'empty':'')+'"></i>').join('');
   }
-  el('level').textContent='Level '+level;
-  el('mode').textContent=mode==='adaptive'?'Adaptive Mode':mode==='fixed'?'Classic Mode':'AI vs AI · '+simPolicy;
-  el('phase').textContent=b.phase===2?'Phase II':'Phase I';
+  setText(el('level'),'Level '+level);
+  setText(el('mode'),mode==='adaptive'?'Adaptive Mode':mode==='fixed'?'Classic Mode':'AI vs AI · '+simPolicy);
+  setText(el('phase'),phases[b.phase-1]);
   updateBar('boss-posture',b.posture,b.maxPosture);
-  el('boss-posture').dataset.broken=Boolean(b.broken);
+  const posture = el('boss-posture');
+  const broken = String(Boolean(b.broken));
+  if (posture.dataset.broken !== broken) posture.dataset.broken = broken;
   const notice = el('attack-notice');
-  const danger = b.action?.spec.shock || b.action?.spec.wave;
-  notice.dataset.danger = Boolean(danger);
-  const warning = b.action?.spec.shock ? ' · Unparryable' : b.action?.spec.wave ? ' · Unparryable wave' : '';
-  notice.textContent = b.broken ? (b.criticalUsed ? 'Posture broken' : 'Posture broken · Attack for critical') :
-    b.action ? attackName(b.action.name)+warning : '';
-  el('feedback').textContent=visualTime<feedbackUntil?feedback:'';
+  const spec = b.action?.spec;
+  const danger = spec?.shock || (spec?.fire && spec.fire !== 'blade') || spec?.wave;
+  const dangerFlag = String(Boolean(danger));
+  if (notice.dataset.danger !== dangerFlag) notice.dataset.danger = dangerFlag;
+  const warning = danger ? ' · Evade' : spec?.fire === 'blade' ? ' · Parryable' : '';
+  setText(notice,b.broken ? (b.criticalUsed ? 'Posture broken' : 'Posture broken · Attack for critical') :
+    b.action ? attackName(b.action.name)+warning : '');
+  setText(el('feedback'),visualTime<feedbackUntil?feedback:'');
 }
 
 function react(event) {
   art.add(event);
-  sound.play(event.type,event.heavy);
+  sound.play(event.type,event.heavy,event);
   const message = { parry:'Perfect parry', postureBreak:feedback === 'Perfect parry' && visualTime < feedbackUntil ? 'Perfect parry · Posture broken' : 'Posture broken', critical:'Critical counter',
-    phase:'The Sovereign awakens', heal:'Health restored', victory:'Boss defeated' }[event.type];
+    phase:phases[event.phase-1], heal:'Health restored', victory:'Boss defeated' }[event.type];
   if (message) { feedback = message; feedbackUntil = visualTime+1; }
 }
 
 function input() {
   const controls = { move:Number(held('KeyD'))-Number(held('KeyA')), block:held('KeyL','Mouse2'), parry:pressed('KeyL','Mouse2'),
-    jump:pressed('Space'), jumpHeld:held('Space'), light:pressed('KeyJ','Mouse0'), heavy:pressed('KeyK'),
+    jump:pressed('Space'), jumpHeld:held('Space'), drop:held('ArrowDown','KeyS'),
+    aim:Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS')), light:pressed('KeyJ','Mouse0'), heavy:pressed('KeyK'),
     dash:pressed('ShiftLeft'), heal:pressed('KeyQ') };
   just.clear();
   return controls;

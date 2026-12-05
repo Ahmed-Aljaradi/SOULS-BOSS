@@ -1,5 +1,6 @@
 import { COMBAT_VERSION, Fight, LIMIT, STEP } from './combat.js';
 import { Bandit, rng, strategies } from './learning.js';
+import { ARENA_LEFT, ARENA_RIGHT } from './arena.js';
 
 export const presets = ['aggressive', 'defensive', 'evasive', 'balanced', 'switching'];
 export const policies = ['fixed', 'random', 'adaptive'];
@@ -44,9 +45,41 @@ export class Duelist {
         kind: style === 'defensive' ? 'block' : style === 'evasive' ? (choice < .65 ? 'jump' : 'dash') : choice < .4 ? 'block' : 'dash'
       } : null;
     }
+    const fire = a?.spec.fire;
+    const hazards = a?.firePlan?.zones;
+    if (hazards && !p.stun && !p.action && style !== 'aggressive') {
+      const hazard = hazards.find(h => Math.abs(h.x-p.x) < h.half+20 &&
+        h.age >= h.delay-.43 && h.age < h.delay+h.duration &&
+        p.y+85 > h.y && p.y+10 < h.y+h.height);
+      if (hazard) {
+        const left = hazard.x-hazard.half-26;
+        const right = hazard.x+hazard.half+26;
+        input.move = left < ARENA_LEFT ? 1 : right > ARENA_RIGHT ? -1 : p.x < hazard.x ? -1 : 1;
+        if (hazard.kind === 'floor') {
+          if (p.grounded || (p.jumps < 2 && p.vy < 40)) input.jump = input.jumpHeld = true;
+          else input.jumpHeld = p.vy > 0;
+        } else if (hazard.age >= hazard.delay-.16) input.dash = true;
+        return input;
+      }
+    }
+    const shot = fight.projectiles.find(proj => proj.kind && (p.x-proj.x)*proj.dir >= 0 &&
+      Math.abs(p.x-proj.x) < 114 && Math.abs(p.y+45-proj.y) < 87);
+    if (shot && !p.stun && !p.action && style !== 'aggressive') {
+      if (shot.kind === 'flameWave' || shot.y < p.y+55) {
+        input.jump = p.grounded || p.vy < 65;
+        input.jumpHeld = true;
+      } else if (p.platform) {
+        input.jump = input.drop = true;
+      } else if (!p.grounded) input.dash = true;
+      return input;
+    }
+    if (p.platform && b.y < p.y-95 && !p.action && !p.stun) {
+      input.jump = input.drop = true;
+      return input;
+    }
     const shock = a && (a.spec.shock || a.spec.wave);
     const reactionReach = a ? Math.max(a.spec.reach + 80, a.spec.rush ? 330 : 0, a.spec.wave ? 470 : 0) : 0;
-    if (a && this.response && a.t >= this.response.when && d < reactionReach && !p.action && !p.stun) {
+    if (a && (!fire || fire === 'blade') && this.response && a.t >= this.response.when && d < reactionReach && !p.action && !p.stun) {
       const kind = shock ? (a.spec.pose === 'abyss' ? 'dash' : 'jump') : this.response.kind;
       this.response = null;
       if (kind === 'block' && p.facing === toward) {
@@ -73,8 +106,13 @@ export class Duelist {
       this.next = time + .9;
       return input;
     }
+    if (d < 114 && b.y > p.y + 110 && !p.action && p.grounded && style !== 'defensive') {
+      input.jump = input.jumpHeld = true;
+      return input;
+    }
     const opening = !a || b.stun || a.t > a.wind + a.spec.live;
     if (d < 137 && p.facing === toward && p.stamina >= 14 && (opening || this.random() < trait.risk)) {
+      if (!p.grounded && Math.abs(b.y-p.y) >= 42) input.aim = Math.sign(b.y-p.y);
       input[this.random() < trait.heavy && p.stamina >= 28 ? 'heavy' : 'light'] = true;
       this.next = time + .18 + this.random() * .15;
     } else if (a && !opening && style !== 'aggressive' && d < 128 && p.hp < p.maxHp * trait.heal) {

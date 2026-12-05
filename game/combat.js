@@ -1,21 +1,22 @@
 import { Bandit, Observations, clamp, rng } from './learning.js';
+import { ARENA_LEFT as LEFT, ARENA_RIGHT as RIGHT, landingPlatform, onPlatform } from './arena.js';
+import { advanceFire, advanceFireShot, fireMoves, firePlan } from './fire.js';
 
 export const WIDTH = 1440;
 export const HEIGHT = 900;
 export const FLOOR = 707;
 export const STEP = 1 / 60;
 export const LIMIT = 75;
-export const COMBAT_VERSION = 2;
+export const COMBAT_VERSION = 3;
+export const phases = ['Guardian', 'Infernal Sovereign', 'Abyssal Wrath'];
 export const timings = Object.freeze({ jumpBuffer: .105, coyote: .095, attackBuffer: .17,
   dashBuffer: .12, guardBuffer: .10, parry: .12, parryRecovery: .30 });
-const LEFT = 145;
-const RIGHT = 1295;
 const direction = n => Math.sign(n) || 1;
 const approach = (value, target, delta) => value + clamp(target - value, -delta, delta);
 
 export const moves = {
   slash:   { label: 'Crescent Cut', wind: .49, live: .17, recover: .62, reach: 155, top: 108, damage: 22, cuts: [0], pose: 'slash' },
-  smash:   { label: 'Gravefall', wind: .69, live: .2, recover: .77, reach: 148, top: 210, damage: 32, cuts: [0], pose: 'overhead' },
+  smash:   { label: 'Gravefall', wind: .69, live: .2, recover: .77, reach: 148, top: 210, damage: 32, cuts: [0], pose: 'overhead', vault: true },
   combo:   { label: 'Royal Requiem', wind: .43, live: .82, recover: .82, reach: 138, top: 115, damage: 15, cuts: [0, .34, .68], pose: 'slash', rush: 145 },
   thrust:  { label: 'Ashen Pursuit', wind: .43, live: .32, recover: .66, reach: 135, top: 87, damage: 25, cuts: [0], pose: 'thrust', rush: 715 },
   slam:    { label: 'Falling Crown', wind: .76, live: .23, recover: .88, reach: 218, top: 48, damage: 33, cuts: [0], pose: 'slam', drift: 310, shock: true },
@@ -23,15 +24,15 @@ export const moves = {
   guard:   { label: 'Iron Vigil', wind: .27, live: .64, recover: .61, reach: 0, damage: 0, cuts: [], pose: 'guard', guard: true },
   riposte: { label: 'Broken Oath', wind: .42, live: .17, recover: .75, reach: 177, top: 135, damage: 29, cuts: [0], pose: 'thrust' },
   delay:   { label: 'False Coronation', wind: 1.02, live: .19, recover: .65, reach: 184, top: 110, damage: 30, cuts: [0], pose: 'slash', drift: 105 },
-  abyss:   { label: 'Black Benediction', wind: 1.07, live: .32, recover: .93, reach: 232, top: 170, damage: 34, cuts: [0], pose: 'abyss', wave: { speed: 415, up: 107 }, shock: true, unlock: 2 }
+  ...fireMoves
 };
 
 const attackGroups = [
-  ['slash', 'combo', 'thrust'],
-  ['guard', 'riposte'],
-  ['delay', 'slash'],
-  ['smash', 'slam'],
-  ['wave', 'abyss', 'thrust']
+  ['slash', 'combo', 'thrust', 'burningSword'],
+  ['guard', 'riposte', 'flameCounter'],
+  ['delay', 'slash', 'eruption'],
+  ['smash', 'slam', 'crimsonLeap', 'meteors'],
+  ['infernalWave', 'barrage', 'hellfire', 'thrust']
 ];
 const attacks = [
   { wind: .105, live: .105, end: .36, cost: 13, damage: 18, reach: 131 },
@@ -40,6 +41,10 @@ const attacks = [
 ];
 const heavy = { wind: .255, live: .145, end: .60, cost: 26, damage: 38, reach: 157 };
 const critical = { wind: .195, live: .095, end: .58, cost: 0, damage: 64, reach: 146 };
+const aerial = {
+  up: { wind:.12, live:.14, end:.38, cost:15, damage:23, reach:79, low:70, top:200 },
+  down: { wind:.13, live:.15, end:.40, cost:16, damage:26, reach:82, low:-126, top:46 }
+};
 const PLAYER_BODY = { halfWidth: 21, low: 10, high: 101 };
 const BOSS_BODY = { halfWidth: 34, low: 10, high: 184 };
 
@@ -52,7 +57,7 @@ function intersects(x, y, dir, reach, low, high, target, body, radial = false) {
 export function activeBossCut(action) {
   const t = action.t - action.wind;
   const width = action.name === 'thrust' ? .26 : .115;
-  return action.spec.cuts.findIndex(cut => t >= cut && t < cut + width);
+  return (action.spec.cuts ?? []).findIndex(cut => t >= cut && t < cut + width);
 }
 
 export const upgrades = [
@@ -87,7 +92,7 @@ export class Fight {
       x: 430, y: 0, vx: 0, vy: 0, facing: 1, jumps: 0, block: 0, parry: 0,
       maxHp: 116 + 18 * (build.vigor || 0), maxStamina: 100 + 13 * (build.breath || 0),
       charges: 3, dashCooldown: 0, invulnerable: 0, stun: 0, action: null, combo: 0,
-      staminaDelay: 0, move: 0, landed: 0, hit: 0, damageDealt: 0, buffer: null, jumpBuffer: 0,
+      staminaDelay: 0, move: 0, landed: 0, platform: null, dropPlatform: null, airDash: false, hit: 0, damageDealt: 0, buffer: null, jumpBuffer: 0,
       dashBuffer: 0, dashDir: 0, guardBuffer: 0, guardHeld: false, parryCooldown: 0,
       parryPose: 0, counter: 0, grounded: true, coyote: timings.coyote, rising: 0, turning: 0
     };
@@ -125,22 +130,23 @@ export class Fight {
     }
   }
 
-  playerAttack(type, combo = 0) {
+  playerAttack(type, combo = 0, aim = 0) {
     const p = this.player;
     const b = this.boss;
     const opening = b.broken > .22 && !b.criticalUsed && Math.abs(b.x-p.x) < 147 &&
       Math.abs(p.y-b.y) < 58 && (b.x-p.x)*p.facing > 0;
-    const spec = opening ? critical : type === 'heavy' ? heavy : attacks[combo];
+    const aerialAim = !opening && !p.grounded && aim ? (aim > 0 ? 'up' : 'down') : null;
+    const spec = opening ? critical : aerialAim ? aerial[aerialAim] : type === 'heavy' ? heavy : attacks[combo];
     if (!this.spend(spec.cost)) return false;
     const counter = p.counter > 0 || opening;
     p.combo = combo;
-    p.action = { type: opening ? 'critical' : type, t: 0, spec, hit: false, dir: p.facing, counter };
+    p.action = { type: opening ? 'critical' : type, t: 0, spec, hit: false, dir: p.facing, counter, aerialAim };
     p.counter = 0;
     if (opening) {
       b.criticalUsed = true;
       b.broken = Math.max(b.broken, .38);
     }
-    this.observe('attack');
+    this.observe('attack', aerialAim === 'up' ? 3 : aerialAim === 'down' ? 4 : type === 'heavy' ? 2 : 1);
     if (counter) this.observe('counter');
     return true;
   }
@@ -157,9 +163,20 @@ export class Fight {
       p.parryCooldown = timings.parryRecovery;
       this.observe('parryFail');
     }
-    if (input.light || input.heavy) p.buffer = { type: input.heavy ? 'heavy' : 'light', expires: this.time + timings.attackBuffer };
+    if (input.light || input.heavy) {
+      p.buffer = { type:input.heavy ? 'heavy' : 'light', aim:input.aim, expires:this.time+timings.attackBuffer };
+    }
     if (p.buffer?.expires < this.time) p.buffer = null;
-    if (input.jump) p.jumpBuffer = timings.jumpBuffer;
+    if (input.jump && input.drop && p.platform) {
+      p.dropPlatform = p.platform;
+      p.platform = null;
+      p.grounded = false;
+      p.y -= 2;
+      p.vy = -140;
+      p.coyote = p.jumpBuffer = 0;
+      p.jumps = 1;
+      this.emit('drop');
+    } else if (input.jump) p.jumpBuffer = timings.jumpBuffer;
     if (input.dash) {
       p.dashBuffer = timings.dashBuffer;
       p.dashDir = input.move || 0;
@@ -187,10 +204,15 @@ export class Fight {
 
     const action = p.action;
     const recover = action?.spec && action.t >= action.spec.wind + action.spec.live + .025;
-    if (!p.stun && p.dashBuffer && (!action || recover) && !p.dashCooldown && this.spend(22)) {
+    const canDash = !p.dashCooldown && (p.grounded || !p.airDash);
+    if (!p.stun && p.dashBuffer && (!action || recover) && canDash && this.spend(22)) {
       this.face(p.dashDir || move);
       p.action = { type: 'dash', t: 0, dir: p.facing };
       p.invulnerable = .16;
+      if (!p.grounded) {
+        p.airDash = true;
+        p.vy = clamp(p.vy, -75, 120);
+      }
       p.dashCooldown = .60 - (this.build.footwork || 0) * .055;
       p.dashBuffer = p.parry = p.guardBuffer = 0;
       this.observe('dash');
@@ -218,6 +240,7 @@ export class Fight {
           p.vy = first ? 660 : 595;
           p.jumps = first ? 1 : 2;
           p.grounded = false;
+          p.platform = null;
           p.coyote = 0;
           p.jumpBuffer = p.landed = 0;
           p.rising = .20;
@@ -232,13 +255,13 @@ export class Fight {
           this.emit('healStart');
         }
         if (!p.action && p.buffer) {
-          this.playerAttack(p.buffer.type);
+          this.playerAttack(p.buffer.type, 0, p.buffer.aim);
           p.buffer = null;
         }
       }
       this.playerAction(dt);
       const current = p.action;
-      const lunge = current?.spec && current.t >= current.spec.wind - .045 && current.t < current.spec.wind + .08;
+      const lunge = current?.spec && !current.aerialAim && current.t >= current.spec.wind - .045 && current.t < current.spec.wind + .08;
       if (current?.type === 'dash' && current.t < .16) {
         p.vx = current.dir * (current.t < .10 ? 1010 : 820);
       } else if (lunge) {
@@ -257,16 +280,31 @@ export class Fight {
     if (p.y < 76 && b.y < 67 && p.action?.type !== 'dash' && Math.abs(b.x - p.x) < 43) {
       p.x = clamp(b.x + direction(previous - b.x) * 43, LEFT, RIGHT);
     }
+    if (p.platform && !onPlatform(p.x, p.platform)) {
+      p.grounded = false;
+      p.platform = null;
+      p.coyote = timings.coyote;
+      p.jumps = 1;
+    }
     if (!p.grounded) {
+      const previousY = p.y;
       if (input.jumpHeld === false && p.vy > 240) p.vy = 240;
       const dash = p.action?.type === 'dash' && p.action.t < .16;
       const gravity = dash ? 420 : p.vy < 0 ? 2490 : input.jumpHeld && p.vy < 135 ? 1260 : 1920;
       p.y += p.vy * dt;
       p.vy = Math.max(-960, p.vy - gravity * dt);
-      if (p.y <= 0) {
-        p.y = p.vy = p.jumps = 0;
+      const platform = landingPlatform(previous, previousY, p.x, p.y, p.dropPlatform);
+      if (p.dropPlatform && p.y < p.dropPlatform.y - 16) p.dropPlatform = null;
+      if (platform || p.y <= 0) {
+        p.y = platform?.y ?? 0;
+        p.vy = p.jumps = 0;
         p.grounded = true;
-        p.landed = .12;
+        p.airDash = false;
+        p.platform = platform;
+        p.dropPlatform = null;
+        p.coyote = timings.coyote;
+        p.landed = .16;
+        if (platform) this.observe('platformLand');
         this.emit('land');
       }
     } else {
@@ -286,16 +324,16 @@ export class Fight {
     if (a.spec) {
       const strong = a.type !== 'light';
       if (previous < a.spec.wind && a.t >= a.spec.wind) {
-        this.emit('swing', p.x, p.y, { heavy: strong, dir: a.dir, reach: a.spec.reach, combo: p.combo });
+        this.emit('swing', p.x, p.y, { heavy: strong, dir: a.dir, reach: a.spec.reach, combo: p.combo, aim:a.aerialAim });
       }
       if (!a.hit && a.t >= a.spec.wind && a.t < a.spec.wind + a.spec.live &&
-          intersects(p.x, p.y, a.dir, a.spec.reach, strong ? 18 : 38, strong ? 128 : 100, this.boss, BOSS_BODY)) {
+          intersects(p.x, p.y, a.dir, a.spec.reach, a.spec.low ?? (strong ? 18 : 38), a.spec.top ?? (strong ? 128 : 100), this.boss, BOSS_BODY, Boolean(a.aerialAim))) {
         a.hit = true;
         const boost = a.counter && a.type !== 'critical' ? 1.20 : 1;
         this.hitBoss(a.spec.damage * boost * (1 + .09 * (this.build.edge || 0)), strong, a.type === 'critical');
       }
       if (a.t >= a.spec.end - .087 && p.buffer?.type === 'light' && a.type === 'light' &&
-          this.playerAttack('light', (p.combo + 1) % attacks.length)) {
+          this.playerAttack('light', (p.combo + 1) % attacks.length, p.buffer.aim)) {
         p.buffer = null;
         return;
       }
@@ -356,7 +394,7 @@ export class Fight {
     this.emit('postureBreak', b.x, b.y + 114);
   }
 
-  hitPlayer(damage, origin, parryable = true) {
+  hitPlayer(damage, origin, parryable = true, blockable = true) {
     const p = this.player;
     const b = this.boss;
     if (p.invulnerable || p.hp <= 0) return 'evade';
@@ -379,7 +417,7 @@ export class Fight {
       this.nextTurn = Math.max(this.nextTurn, this.time + .65);
       return 'parry';
     }
-    const guarded = frontal && p.block && this.spend(22);
+    const guarded = blockable && frontal && p.block && this.spend(22);
     if (guarded) this.observe('blocked');
     if (p.parry) {
       p.parry = 0;
@@ -404,36 +442,58 @@ export class Fight {
     const spec = moves[name];
     b.facing = direction(this.player.x - b.x);
     b.vx = 0;
-    b.action = { name, spec, t: 0, dir: b.facing, wind: spec.wind * b.pace, strikes: new Set() };
+    const action = { name, spec, t:0, dir:b.facing, wind:spec.fire ? Math.max(.49, spec.wind*b.pace) : spec.wind*b.pace,
+      strikes:new Set(), originX:b.x, vault:spec.vault && this.player.y >= 70 };
+    if (spec.fire) action.firePlan = firePlan(action, this.player, b);
+    b.action = action;
     this.lastMove = name;
-    this.emit('tell', b.x, b.y, { name });
+    this.emit(spec.fire ? 'fireTell' : 'tell', b.x, b.y, { name });
   }
 
   choose(distance) {
     const b = this.boss;
-    const legal = distance > 285 ? [0, 4] : [0, 1, 2, 3, 4];
-    const context = this.observed.context(this.time, distance, this.player);
+    const p = this.player;
+    const elevated = p.y >= 88;
+    const phase = b.phase;
+    const recentlyAttacked = this.observed.events.some(event => event.kind === 'attack' && this.time-event.time < 1.35);
+    const pools = attackGroups.map(group => group.filter(name => {
+      const spec = moves[name];
+      if ((spec.phase ?? 1) > phase) return false;
+      if (name === 'flameCounter') return distance < 185 && !elevated && recentlyAttacked;
+      if (name === 'guard' || name === 'riposte') return distance < 240 && !elevated;
+      if (name === 'smash') return distance < (elevated ? 255 : 210);
+      if (['barrage','eruption','meteors','crimsonLeap'].includes(name)) return true;
+      if (elevated) return false;
+      if (name === 'infernalWave' || name === 'hellfire') return true;
+      return distance < (name === 'thrust' ? 410 : 240);
+    }));
+    const legal = pools.flatMap((pool, i) => pool.length ? [i] : []);
+    if (!legal.length) return;
+    const context = this.observed.context(this.time, distance, p);
     let decision;
     if (this.policy === 'adaptive') decision = this.model.select(context, legal, this.random);
-    else if (this.policy === 'random') decision = { arm: legal[Math.floor(this.random() * legal.length)] };
+    else if (this.policy === 'random') decision = { arm:legal[Math.floor(this.random()*legal.length)] };
     else {
       const repertoire = [0, 2, 3, 0, 1, 4];
       const arm = repertoire[this.log.length % repertoire.length];
-      decision = { arm: legal.includes(arm) ? arm : 0 };
+      decision = { arm:legal.includes(arm) ? arm : legal[this.log.length%legal.length] };
     }
     this.decision = {
-      ...decision, context, legal, time: this.time, dealt: b.damageDealt, taken: this.player.damageDealt
+      ...decision, context, legal, time:this.time, dealt:b.damageDealt, taken:p.damageDealt
     };
-    const pool = attackGroups[decision.arm].filter(name => (moves[name].unlock || 1) <= this.level);
-    const ranged = distance > 285 ? pool.filter(name => ['thrust', 'wave', 'abyss'].includes(name)) : pool;
-    const choices = ranged.length > 1 ? ranged.filter(name => name !== this.lastMove) : ranged;
-    const attack = choices[Math.floor(this.random() * choices.length)];
+    let pool = pools[decision.arm];
+    const fire = pool.filter(name => moves[name].fire);
+    if (fire.length && this.random() < (phase === 3 ? .78 : .64)) pool = fire;
+    const choices = pool.length > 1 ? pool.filter(name => name !== this.lastMove) : pool;
+    const attack = choices[Math.floor(this.random()*choices.length)];
     this.decision.move = attack;
+    this.decision.phase = phase;
     this.startMove(attack);
   }
 
   closeDecision() {
     const d = this.decision;
+    this.boss.action = null;
     if (!d) return;
     const dealt = this.boss.damageDealt - d.dealt;
     const taken = this.player.damageDealt - d.taken;
@@ -441,7 +501,6 @@ export class Fight {
     const update = this.policy === 'adaptive' ? this.model.learn(d.arm, d.context, reward) : null;
     this.log.push({ ...d, dealt, taken, reward, update });
     this.decision = null;
-    this.boss.action = null;
   }
 
   updateBoss(dt) {
@@ -457,11 +516,14 @@ export class Fight {
       return;
     }
     if (!b.postureDelay) b.posture = Math.max(0, b.posture - (b.hp / b.maxHp > .45 ? 16 : 9) * dt);
-    if (b.phase === 1 && b.hp / b.maxHp <= .42 && !b.action && !b.stun) {
-      b.phase = 2;
-      b.phaseTime = .58;
+    const health = b.hp / b.maxHp;
+    const targetPhase = health < .30 ? 3 : health <= .65 ? 2 : 1;
+    if (b.phase < targetPhase && !b.phaseTime && !b.action && !b.stun && !this.projectiles.length && !b.y) {
+      b.phase++;
+      b.phaseTime = b.phase === 3 ? .97 : .79;
+      this.nextTurn = Math.max(this.nextTurn, this.time + b.phaseTime + .24);
       b.vx = 0;
-      this.emit('phase', b.x, b.y + 95);
+      this.emit('phase', b.x, 95, { phase:b.phase });
     }
     if (b.phaseTime > 0) {
       b.phaseTime = Math.max(0, b.phaseTime - dt);
@@ -471,19 +533,21 @@ export class Fight {
     if (b.stun > 0) {
       b.stun = Math.max(0, b.stun - dt);
       b.move = 0;
+      b.y = Math.max(0, b.y - 540*dt);
       b.x = clamp(b.x + b.vx * dt, LEFT, RIGHT);
       b.vx = approach(b.vx, 0, 780 * dt);
       return;
     }
     const a = b.action;
     if (!a) {
+      b.y = Math.max(0, b.y - 540*dt);
       b.facing = direction(p.x - b.x);
-      const target = distance > 124 ? b.facing * (b.phase === 2 ? 172 : 140) : 0;
+      const target = distance > 124 ? b.facing * (140 + (b.phase-1)*18) : 0;
       b.vx = approach(b.vx, target, (target ? 810 : 1700) * dt);
       b.move = Math.abs(b.vx) > 15 ? 1 : 0;
       const travel = b.facing * clamp(b.vx * b.facing * dt, -5, Math.max(0,distance-52));
       b.x = clamp(b.x + travel, LEFT, RIGHT);
-      if (this.time >= this.nextTurn && distance < 680 && !this.projectiles.length) this.choose(distance);
+      if (this.time >= this.nextTurn && distance < 1155 && !b.y && !this.projectiles.length) this.choose(distance);
       return;
     }
     b.move = 0;
@@ -491,7 +555,19 @@ export class Fight {
     const previous = a.t;
     a.t += dt;
     const live = a.t - a.wind;
-    if (spec.pose === 'slam') b.y = live < 0 ? Math.sin(Math.PI * clamp(a.t / a.wind, 0, 1)) * 147 : 0;
+    const progress = clamp(a.t/a.wind, 0, 1);
+    if (spec.fire === 'leap') {
+      const flight = clamp((progress-.24)/.76, 0, 1);
+      b.x = a.originX + (a.landingX-a.originX)*flight;
+      b.y = a.landingY*flight + Math.sin(Math.PI*flight)*215;
+    } else if (a.vault) {
+      const flight = clamp((progress-.25)/.75, 0, 1);
+      const travel = clamp(a.dir*(p.x-a.originX)-92, 0, 140);
+      a.vaultX ??= a.originX+a.dir*travel;
+      b.x = a.originX+(a.vaultX-a.originX)*flight;
+      b.y = live < 0 ? flight*125 : Math.max(0,125-live*490);
+    } else if (spec.pose === 'slam') b.y = live < 0 ? Math.sin(Math.PI*progress)*147 : 0;
+    if (a.firePlan) advanceFire(this, a, dt);
     if (spec.drift && live < 0 && a.t > a.wind * .45 && distance > 58) b.x += a.dir * spec.drift * dt;
     if (spec.rush && live >= 0 && live < spec.live && distance > 33) {
       const travel = Math.min(spec.rush * dt, distance - 33);
@@ -505,7 +581,7 @@ export class Fight {
     const cut = activeBossCut(a);
     if (cut >= 0 && a.emitted !== cut) {
       a.emitted = cut;
-      if (!spec.shock) this.emit('bossSwing', b.x, b.y, { name: a.name, dir: a.dir, reach: spec.reach });
+      if (!spec.shock) this.emit('bossSwing', b.x, b.y, { name: a.name, dir: a.dir, reach: spec.reach, fire:spec.fire === 'blade' });
     }
     const low = spec.shock || spec.pose === 'overhead' ? 0 : 34;
     if (cut >= 0 && !a.strikes.has(cut) &&
@@ -517,10 +593,10 @@ export class Fight {
       this.startMove('riposte');
       return;
     }
-    const recovery = Math.max(.46, spec.recover * b.pace - (b.phase === 2 ? .06 : 0));
+    const recovery = Math.max(.59, spec.recover * b.pace - (b.phase-1)*.035);
     if (live >= spec.live + recovery && !this.projectiles.length) {
       this.closeDecision();
-      this.nextTurn = this.time + (b.phase === 2 ? .15 : .29);
+      this.nextTurn = this.time + (.29 - (b.phase-1)*.055);
     }
   }
 
@@ -538,11 +614,13 @@ export class Fight {
       this.observe('distance', Math.abs(dx));
       this.observe('advance', clamp((input.move || 0) * direction(dx) * .15, -.15, .15));
       if (this.player.block) this.observe('heldBlock');
+      this.observe('terrain', this.player.platform?.id ?? (this.player.grounded ? 'ground' : 'air'));
     }
     this.updatePlayer(input, STEP);
     if (this.boss.hp > 0) this.updateBoss(STEP);
     else this.projectiles.length = 0;
     this.projectiles = this.projectiles.filter(wave => {
+      if (wave.kind) return advanceFireShot(wave, this, STEP);
       wave.life -= STEP;
       wave.x += wave.dir * wave.speed * STEP;
       if (Math.abs(wave.x - this.player.x) < 35 && this.player.y < wave.up) {

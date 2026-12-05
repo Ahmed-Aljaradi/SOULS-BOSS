@@ -2,9 +2,9 @@
 
 ## Model and observations
 
-The boss selects one of five tactical arms at the end of its recovery window. Pressure groups close slashes, combos and a forward thrust. Intercept groups guard and counterattacks. Feint groups a delayed strike and slash. Skybreaker groups overhead attacks and a jumping slam. Siege groups waves, thrust and the level-2 dark-energy attack. Distance and level gates apply equally to all policies. If a group has multiple eligible moves, the engine selects one with its seeded PRNG and avoids repeating the previous move when possible. The guard can flow into a separately telegraphed riposte within the same tactic.
+The boss selects one of five tactical arms after recovering. Phase, distance and elevation gate the moves available to every policy. Pressure covers sword combos, thrusts and Burning Sword. Intercept covers guard and counters, with Flame Counter eligible after a recent close-range attack. Feint includes delayed cuts and Flame Eruption. Skybreaker includes overhead strikes, Crimson Leap and Meteor Storm. Siege includes thrusts and the long-range fire attacks. The seeded move selection favors available fire moves in later phases and avoids repeating the previous move when the selected pool has an alternative. The guard can flow into a separately telegraphed riposte within the same tactic.
 
-Each independent arm has an 18-element linear value predictor. Its inputs are a bias, attack rate, dodge rate, jump rate, block rate, average combat distance, movement reversals, first response timing during a visible tell, healing rate, time spent moving toward the boss, airborne state, visible healing state, parry attempts, parry success rate, successful blocks, time spent guarding, failed parries, and counters. Saved weights for the original 12 features carry forward and the six new weights start at zero. Event-based features use a trailing seven-second window. The engine records accepted actions and samples distance and movement every 0.25 seconds. It normalizes the measurements to [0, 1]. A missing reaction observation uses 0.5. Successful parries contribute direct boss HP damage to the decision reward. Posture affects the reward through resulting HP exchanges.
+Each arm has a 25-element linear predictor. The original 18 inputs describe attacks, dodges, jumps, guarding, spacing, reactions, healing, and parry and counter behavior. Seven additional inputs measure platform landings, time airborne, time on each of the three platforms, ground time, and the fraction of consecutive attacks that repeat the same type. The engine observes accepted actions and samples terrain and movement every 0.25 seconds within a seven-second window. Saved 12- and 18-feature models retain their original weights and initialize new inputs at zero. A missing reaction observation uses 0.5. Perfect parries contribute direct boss HP damage to the decision reward. Posture feeds into the reward through the resulting HP exchanges.
 
 On 16% of adaptive decisions, the policy explores uniformly among legal arms. Otherwise it chooses the arm with the highest dot product, using seeded random tie breaking. After the attack and its recovery, or an interrupt or fight ending, it learns from the health damage actually exchanged within that decision. The reward is
 
@@ -15,25 +15,25 @@ error = r - dot(w, x)
 w' = clip(0.998 * w + 0.26 * error * x / (0.25 + dot(x, x)), -3, 3)
 ```
 
-One tactic is active at a time. It cannot choose a future input, redirect a committed attack, change recovery or damage based on model weights, or trigger an out-of-range teleport. The shared engine passes all collisions, resources, hitstop, and phase scaling through common rules. Classic advances through a deterministic tactic sequence with a range fallback. Random samples uniformly from the same legal tactic set.
+One tactic is active at a time. It cannot choose a future input, redirect a committed attack, change recovery or damage based on model weights, or change committed hazard positions. The shared engine passes all collisions, resources, hitstop, and phase scaling through common rules. Classic advances through a deterministic tactic sequence with a range fallback. Random samples uniformly from the same legal tactic set.
 
-Each completed decision logs the context, legal arms, selected arm and move, time, net HP exchanged, bounded reward and, for adaptive trials, exploration status, scores, and prediction before and after training. The site stores the adaptive weights, settings, personal record and up to 50 finished human fights in local storage. Live simulated examples use a separate model and are excluded from both cached benchmark and local human telemetry. Local charts display fights from the current combat version. Older logs remain available in the local export.
+Each completed decision logs the context, legal arms, selected arm, move and phase, fight time, net HP exchanged, bounded reward and, for adaptive trials, exploration status, scores, and prediction before and after training. The site stores the adaptive weights, settings, personal record and up to 50 finished human fights in local storage. Live simulated examples use a separate model and are excluded from both cached benchmark and local human telemetry. Local charts display fights from the current combat version. Older logs remain available in the local export.
 
 ## Protocol and measured results
 
-Run `npm run benchmark` to regenerate the checked-in JSON summary and gzip-compressed JSONL experiment log. Tests regenerate the full benchmark and compare both files. The 60 Hz simulation applies the same hitstop as human play. A separate seeded player PRNG avoids coupling player choices directly to the boss's exploration draws. Each policy faces five controllers using the same seeds and inputs determined by its observed fight state. Seeds 1–12 and eight ordered fights per style are reused across policies. Level 2 unlocks the complete move set. Health, stamina, and positions reset at each bout. Only the adaptive policy carries a model across the eight bouts in each seed/style series. After 75 active simulation seconds, an unfinished bout is scored as a timeout. The switching controller changes from aggressive to evasive at 9 seconds if it survives that long.
+Run `npm run benchmark` to regenerate the checked-in JSON summary and gzip-compressed JSONL experiment log. Tests regenerate the full benchmark and compare both files. The 60 Hz simulation applies the same hitstop as human play. A separate seeded player PRNG avoids coupling player choices directly to the boss's exploration draws. Each policy faces five controllers using the same seeds and inputs determined by its observed fight state. Seeds 1–12 and eight ordered fights per style are reused across policies. Each fight starts in Guardian. Reaching 65% boss health unlocks the second phase, and bringing it below 30% unlocks the third. Health, stamina, and positions reset at each bout. Only the adaptive policy carries a model across the eight bouts in each seed/style series. After 75 active simulation seconds, an unfinished bout is scored as a timeout. The switching controller changes from aggressive to evasive at 9 seconds if it survives that long.
 
 | Style | Fixed boss wins | Random boss wins | Adaptive boss wins |
 | --- | ---: | ---: | ---: |
-| Aggressive | 24 / 96 | 44 / 96 | 48 / 96 |
-| Defensive | 5 / 96 | 5 / 96 | 11 / 96 |
-| Evasive | 23 / 96 | 20 / 96 | 32 / 96 |
-| Balanced | 15 / 96 | 17 / 96 | 31 / 96 |
-| Switching | 30 / 96 | 36 / 96 | 54 / 96 |
+| Aggressive | 21 / 96 | 18 / 96 | 43 / 96 |
+| Defensive | 1 / 96 | 6 / 96 | 17 / 96 |
+| Evasive | 26 / 96 | 30 / 96 | 42 / 96 |
+| Balanced | 9 / 96 | 16 / 96 | 30 / 96 |
+| Switching | 25 / 96 | 27 / 96 | 48 / 96 |
 
-The adaptive policy's mean decision reward increased from 0.055 in bout 1 to 0.103 in bout 5 and finished at 0.079. The 3,597 adaptive decisions comprised 1,128 Pressure, 636 Intercept, 424 Feint, 719 Skybreaker, and 690 Siege selections. Frequency includes the effect of legal-arm gating. Adaptive won 176 bouts, fixed 97, and random 122.
+The adaptive policy made 2,894 updates across 1,025 Pressure, 583 Intercept, 338 Feint, 280 Skybreaker, and 668 Siege selections. These frequencies include the effect of legal-arm gating. Adaptive won 180 bouts, fixed 82, and random 97. Adaptive mean reward was 0.051 in bout one and 0.052 in bout eight.
 
-The post-switch chart aligns rewards by the first decision chosen after 9 seconds. The descriptive speed measure is the earliest of the first six points within 0.03 below the mean at points 4–6. It returned decision 1 for all three policies in this sample. This measure has weak discrimination in this experiment. It uses surviving fights and a reference calculated from later outcomes. Use the reward curve, sample counts, and switching results together.
+The post-switch chart aligns rewards by the first decision chosen after nine seconds. The descriptive speed measure requires samples at decisions 4–6 to estimate a reference. The adaptive switching sample had no reference because only 10 bouts supplied a fourth post-switch decision and no bouts supplied a sixth. Read the curve with the sample count at each point.
 
 ## Limitations
 

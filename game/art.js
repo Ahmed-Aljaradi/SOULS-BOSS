@@ -1,6 +1,7 @@
 import { activeBossCut, FLOOR, HEIGHT, WIDTH, moves } from './combat.js';
 import { clamp, rng } from './learning.js';
 import { poseSheets } from './poses.js';
+import { FireArt, paintPlatforms } from './arena-art.js';
 
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -62,6 +63,8 @@ function playerFrame(e,time,stride,ending) {
   if (a?.spec) {
     const t=a.t-a.spec.wind;
     const strong=a.type!=='light';
+    if (a.aerialAim === 'up') return t<0 ? 9 : t<a.spec.live ? 13 : 5;
+    if (a.aerialAim === 'down') return t<0 ? 5 : t<a.spec.live ? 31 : 6;
     if (t<0) return select(strong ? [12,9,30] : e.combo===1 ? [11,13,9] : [24,9],a.t/a.spec.wind);
     if (t<a.spec.live) return strong ? 31 : 10;
     if (strong) return select([31,11,12,24],(t-a.spec.live)/.23);
@@ -80,16 +83,17 @@ function playerFrame(e,time,stride,ending) {
 function bossFrame(e,time,stride,ending) {
   if (ending?.kind==='victory') return select([13,30,14,15,31],ending.elapsed/.86);
   if (e.broken) return e.broken > 1.13 ? 13 : 14;
-  if (e.phaseTime) return select([13,30,28,29,24],1-e.phaseTime/.58);
+  if (e.phaseTime) return select([13,30,28,29,24],1-e.phaseTime/(e.phase===3?.97:.79));
   if (e.stun) return 13;
   const a=e.action;
   if (!a && e.hit) return 13;
   if (!a) return e.move ? bossWalk[Math.floor(stride/14)%bossWalk.length] : idle(time,[0,24,25]);
   const t=a.t-a.wind;
   const wind=a.t/a.wind;
+  if (a.vault && t<0) return wind<.25 ? 7 : 10;
   if (a.spec.guard) return select([0,12,12,12,24],a.t/(a.wind+a.spec.live+.22));
   if (a.spec.pose==='slam') {
-    if (t<0) return select([11,7,10,10],wind);
+    if (t<0) return a.spec.fire === 'leap' ? select([7,11,10,10],wind) : select([11,7,10,10],wind);
     return select([8,11,6,24],t/.55);
   }
   if (a.spec.pose==='abyss' || a.spec.pose==='overhead') {
@@ -102,8 +106,8 @@ function bossFrame(e,time,stride,ending) {
   }
   if (t<0) return select([24,4,4,7],wind);
   if (activeBossCut(a)>=0) return 5;
-  if (a.spec.cuts.some(cut=>cut>t)) return (t+.1)% .34 < .17 ? 6 : 4;
-  return select([6,11,24],(t-a.spec.cuts.at(-1))/.56);
+  if (a.spec.cuts?.some(cut=>cut>t)) return (t+.1)% .34 < .17 ? 6 : 4;
+  return select([6,11,24],(t-(a.spec.cuts?.at(-1) ?? 0))/.56);
 }
 
 function frontSlices(bitmap) {
@@ -121,10 +125,10 @@ export class ArenaArt {
   constructor(element) {
     this.ctx=element.getContext('2d',{alpha:false});
     this.back=image('assets/cathedral.webp');
-    this.back.addEventListener('load',()=>{this.foreground=frontSlices(this.back);});
     this.sheets=Object.fromEntries(Object.entries(poseSheets).map(([key,sheet])=>[key,{...sheet,bitmap:image(sheet.path)}]));
-    this.imagesReady=Promise.all([this.back,...Object.values(this.sheets).map(sheet=>sheet.bitmap)].map(bitmap=>bitmap.decode()));
-    this.shade=vignette();
+    this.imagesReady=Promise.all([this.back,...Object.values(this.sheets).map(sheet=>sheet.bitmap)].map(bitmap=>bitmap.decode()))
+      .then(()=>{ this.backdrop=this.paintBackdrop(); });
+    this.fireArt=new FireArt();
     this.fog=halo(610,85,'#8a82912c');
     this.shadow=halo(150,27,'#07040cd9');
     this.playerGlow=halo(220,180,'#6686a82e');
@@ -133,10 +137,23 @@ export class ArenaArt {
     this.moonGlow=halo(510,380,'#a4a3d22b');
     this.particles=[];
     this.bursts=[];
-    this.camera=this.shake=0;
+    this.shake=0;
     this.motion={player:{x:0,stride:0},boss:{x:0,stride:0}};
     const random=rng(6178);
     this.dust=Array.from({length:64},()=>[random()*WIDTH,random()*HEIGHT,random()*1.9+.35,random()*23+6,random()]);
+  }
+
+  paintBackdrop() {
+    const backdrop=canvas(WIDTH,HEIGHT);
+    const ctx=backdrop.getContext('2d',{alpha:false});
+    ctx.drawImage(this.back,-23,0,WIDTH+46,HEIGHT);
+    ctx.globalAlpha=.60;
+    ctx.drawImage(this.moonGlow,843,37);
+    ctx.globalAlpha=1;
+    ctx.drawImage(frontSlices(this.back),-8,-1,WIDTH+16,HEIGHT+2);
+    ctx.drawImage(paintPlatforms(),0,0);
+    ctx.drawImage(vignette(),0,0);
+    return backdrop;
   }
 
   add(event) {
@@ -144,9 +161,10 @@ export class ArenaArt {
       jump:['#a4bfd4',9],doubleJump:['#a7cfe3',17],land:['#aea0a7',15],dash:['#81b5db',14],
       bossHit:['#f3c483',20],playerHit:['#db516e',17],parry:['#ffd394',57],deflect:['#a8cde1',15],
       critical:['#fff0ac',64],postureBreak:['#ecb058',39],phase:['#da526a',47],shock:['#c18577',33],
-      heal:['#ead08c',22],victory:['#e9b574',82],defeat:['#d06375',31]
+      fireTell:['#ed8854',18],fireCast:['#ff9a56',18],fireImpact:['#ffc065',42],
+      drop:['#c8afaa',9],heal:['#ead08c',22],victory:['#e9b574',82],defeat:['#d06375',31]
     };
-    if (['swing','bossSwing','shock','parry','postureBreak','critical','phase'].includes(event.type)) {
+    if (['swing','bossSwing','shock','parry','postureBreak','critical','phase','fireImpact'].includes(event.type)) {
       const max = event.type === 'shock' ? .36 : ['swing','bossSwing'].includes(event.type) ? .20 : .44;
       this.bursts.push({...event, life:max, max});
     }
@@ -178,9 +196,10 @@ export class ArenaArt {
     if (dx<39 && (boss ? e.move : Math.abs(e.vx)>25 && e.grounded)) track.stride+=dx;
     const index=boss?bossFrame(e,t,track.stride,ending):playerFrame(e,t,track.stride,ending);
     const feet=FLOOR-e.y;
+    const footing=boss ? (e.action?.landingY === e.y ? e.y : 0) : e.platform?.y ?? 0;
     const bodyScale=boss?1:.97;
-    ctx.globalAlpha=1-e.y/400;
-    ctx.drawImage(this.shadow,e.x-(boss?76:51),FLOOR-12,boss?152:102,22);
+    ctx.globalAlpha=1-Math.max(0,e.y-footing)/460;
+    ctx.drawImage(this.shadow,e.x-(boss?76:51),FLOOR-footing-12,boss?152:102,22);
     ctx.globalAlpha=1;
     if (boss && !ending) {
       ctx.globalAlpha=e.phase===2?.85:.42;
@@ -232,14 +251,14 @@ export class ArenaArt {
   }
 
   warning(action,b) {
-    if (!action || action.t>=action.wind || action.spec.guard) return;
+    if (!action || action.t>=action.wind || action.spec.guard || (action.spec.fire && action.spec.fire!=='blade')) return;
     const ctx=this.ctx;
     const amount=clamp(action.t/action.wind,0,1);
     const dangerous=action.spec.shock || action.spec.wave;
     const color=dangerous?'#ffb068':'#ed8588';
     const x=b.x;
     const reach=action.spec.reach;
-    const y=FLOOR-1;
+    const y=FLOOR-(action.vault?120:0)-1;
     let from=x;
     let to=x+action.dir*reach;
     if (action.spec.shock) {from=x-reach;to=x+reach;}
@@ -260,14 +279,15 @@ export class ArenaArt {
     ctx.save();
     ctx.translate(burst.x,FLOOR-burst.y);
     ctx.scale(dir,1);
+    if (burst.aim) ctx.rotate(burst.aim==='up' ? -Math.PI/2.5 : Math.PI/2.5);
     ctx.globalAlpha=opacity;
     const h=tall?154:95+((combo||0)*5);
     const y=tall?85:65;
     const ribbon=ctx.createLinearGradient(-40,-h,reach*.98,-y);
     ribbon.addColorStop(0,'transparent');
-    ribbon.addColorStop(.42,boss?'#d6517745':'#73b9dc38');
-    ribbon.addColorStop(.82,boss?'#ed777db6':'#bdeeffbf');
-    ribbon.addColorStop(1,boss?'#ffc19d88':'#effaff8a');
+    ribbon.addColorStop(.42,burst.fire?'#b832214f':boss?'#d6517745':'#73b9dc38');
+    ribbon.addColorStop(.82,burst.fire?'#ff8b40df':boss?'#ed777db6':'#bdeeffbf');
+    ribbon.addColorStop(1,burst.fire?'#fff0b9':boss?'#ffc19d88':'#effaff8a');
     ctx.beginPath();
     ctx.moveTo(-46,-h*.64);
     ctx.bezierCurveTo(reach*.22,-h-24,reach*.77,-h,reach,-y);
@@ -277,7 +297,7 @@ export class ArenaArt {
     ctx.beginPath();
     ctx.moveTo(reach*.14,-h-3);
     ctx.quadraticCurveTo(reach*.76,-h-13,reach,-y);
-    ctx.strokeStyle=boss?'#ffc1b69e':'#eafaffba';
+    ctx.strokeStyle=burst.fire?'#ffcf8e':boss?'#ffc1b69e':'#eafaffba';
     ctx.lineWidth=tall?2:1.3;
     ctx.stroke();
     ctx.restore();
@@ -301,7 +321,11 @@ export class ArenaArt {
     ctx.lineWidth=circular?2.4*(1-age)+.7:2;
     ctx.beginPath();
     if (circular) ctx.arc(b.x,y,radius,0,TAU);
-    else ctx.ellipse(b.x,FLOOR-3,radius,radius*.062,0,0,TAU);
+    else ctx.ellipse(b.x,b.type==='fireImpact'?y:FLOOR-3,b.half?b.half*age:radius,radius*.062,0,0,TAU);
+    if (b.type==='fireImpact') {
+      ctx.globalAlpha=(1-age)*.42;
+      ctx.drawImage(this.clashGlow,b.x-b.half*1.5,y-100,b.half*3,162);
+    }
     ctx.stroke();
     if (circular) {
       ctx.globalAlpha=(1-age)*.72;
@@ -327,18 +351,13 @@ export class ArenaArt {
       y:from?mix(from.bossY,fight.boss.y,alpha):fight.boss.y} :
       {x:1062,y:0,facing:-1,phase:1};
     this.shake*=Math.pow(.014,dt);
-    this.camera+=((fight?((player.x+boss.x)/2-720)*.062:0)-this.camera)*Math.min(1,dt*4.8);
-    const pan=reduced?0:this.camera;
-    const shake=reduced?0:Math.sin(time*101)*this.shake;
-    const camera=shake-pan;
-    if (this.back.complete&&this.back.naturalWidth) ctx.drawImage(this.back,-23+camera*.28,0,WIDTH+46,HEIGHT);
+    const camera=reduced?0:Math.sin(time*101)*this.shake*.40;
+    if (this.backdrop) ctx.drawImage(this.backdrop,0,0);
     else ink(ctx,0,0,WIDTH,HEIGHT,'#0c0c17');
     ctx.globalAlpha=.60;
-    ctx.drawImage(this.moonGlow,843,37);
     ctx.drawImage(this.fog,165+Math.sin(time*.39)*125,593);
     ctx.drawImage(this.fog,650+Math.cos(time*.31)*135,638);
     ctx.globalAlpha=1;
-    if (this.foreground) ctx.drawImage(this.foreground,-8+camera*.45,-1,WIDTH+16,HEIGHT+2);
     for(const [x,y,r,s,p] of this.dust) {
       const xx=(x+time*s)%WIDTH, yy=(y+Math.sin(time*.56+x)*17+HEIGHT)%HEIGHT;
       if (yy<770) ink(ctx,xx,yy,r,r,p>.75?'#e9ac837b':'#d3cae04b');
@@ -348,6 +367,7 @@ export class ArenaArt {
     if (fight) {
       this.warning(boss.action,boss);
       for(const wave of fight.projectiles) {
+        if (wave.kind) continue;
         const x=wave.x;
         const y=FLOOR-8;
         ctx.drawImage(this.clashGlow,x-68,y-48,136,74);
@@ -366,6 +386,7 @@ export class ArenaArt {
       this.sprite(boss,'boss',time,ending,menu);
       this.sprite(player,'player',time,ending,menu);
     }
+    if (fight) this.fireArt.draw(ctx,time,fight,FLOOR);
     for(const b of this.bursts) this.effect(b,dt,reduced);
     this.bursts=this.bursts.filter(b=>b.life>0);
     for(const p of this.particles) {
@@ -379,7 +400,6 @@ export class ArenaArt {
     }
     ctx.restore();
     this.particles=this.particles.filter(p=>p.life>0);
-    ctx.drawImage(this.shade,0,0);
   }
 }
 

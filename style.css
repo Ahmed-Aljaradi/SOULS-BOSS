@@ -19,15 +19,15 @@ button[disabled]{opacity:.42;cursor:default}
 .nav-active:after{content:"";position:absolute;bottom:13px;left:18px;right:18px;height:1px;background:var(--gold)}
 .record{color:var(--muted);font-size:11px;gap:9px;white-space:nowrap}.record b{color:var(--gold)}
 .record i,.foot i{width:5px;height:5px;transform:rotate(45deg);background:#bfa581;display:inline-block}
-.stage{width:100%;aspect-ratio:1.63;max-height:calc(100svh - 133px);min-height:430px;position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--border);background:#151722}
+.stage{width:100%;aspect-ratio:1.6;min-height:450px;position:relative;isolation:isolate;overflow:hidden;border:1px solid var(--border);background:#151722}
 .stage:after{content:"";position:absolute;z-index:3;pointer-events:none;inset:6px;border:1px solid #dac4a318}
 #arena{display:block;position:absolute;width:100%;height:100%;object-fit:fill;inset:0}
-.menu-overlay{position:absolute;inset:0;background:linear-gradient(90deg,#070910ee 0%,#090a12c9 22%,#0b0d1694 41%,transparent 68%),linear-gradient(0deg,#090a12c9,transparent 27%)}
-.menu-copy{position:absolute;left:7.25%;top:14.5%;width: min(570px,57%)}
+.menu-overlay{position:absolute;inset:0;z-index:2;display:grid;align-content:center;justify-items:start;padding:26px 7.25%;background:linear-gradient(90deg,#070910ee 0%,#090a12c9 22%,#0b0d1694 41%,transparent 68%),linear-gradient(0deg,#090a12c9,transparent 27%)}
+.menu-copy{display:flex;flex-direction:column;align-items:flex-start;width:min(570px,100%)}
 .eyebrow{font-size:10px;margin:0 0 20px;display:flex;align-items:center;gap:10px;color:var(--gold);text-transform:uppercase;letter-spacing:.27em;font-weight:650}
 .eyebrow span,.place>span{width:23px;height:1px;background:#c6a77c;display:inline-block}
 h1,h2,h3,p{margin-top:0}
-h1{font:400 clamp(55px,9.4vw,146px)/.79 var(--display);letter-spacing:-.075em;margin:0 0 26px;color:#e9dfd1;text-shadow:0 6px 29px #0006}
+h1{font:400 clamp(55px,min(8.5vw,18svh),135px)/.79 var(--display);letter-spacing:-.075em;margin:0 0 20px;color:#e9dfd1;text-shadow:0 6px 29px #0006}
 h1 span{display:block;color:#d0ac7f}
 .tagline{font:italic clamp(13px,1.5vw,19px)/1.48 var(--display);color:#c4bac0;margin-bottom:24px}
 .primary,.secondary,.upgrades button,.mode-buttons button{border:1px solid #c5a67f5e;transition:background .2s,border-color .2s,color .2s}
@@ -39,10 +39,10 @@ h1 span{display:block;color:#d0ac7f}
 .mode-buttons button{padding:7px 10px;background:#11121ccb;color:#c1b6b8;font-size:10px;white-space:nowrap}
 .mode-buttons button:hover,.mode-buttons button[aria-pressed=true]{color:#f1d2a6;border-color:#c5a67fd1;background:#29222a}
 .mode-description{color:#aaa0a8;font-size:11px;margin:11px 0 0}
-.guide-button,.place{position:absolute;bottom:5.6%;color:#d5c7b7}
-.guide-button{left:7.25%;font-size:11px;padding:0;display:flex;align-items:center;gap:8px}
+.guide-button,.place{color:#d5c7b7}
+.guide-button{margin-top:12px;min-height:32px;font-size:11px;padding:5px 8px 5px 0;display:flex;align-items:center;gap:8px}
 kbd{font:600 10px var(--body);padding:2px 6px;min-width:20px;text-align:center;border:1px solid #cbb7a44a;color:#e7d2b7;background:#15141e;display:inline-block}
-.place{right:5%;display:flex;align-items:center;gap:12px;text-align:right;font:italic 17px var(--display)}
+.place{position:absolute;right:5%;bottom:5.6%;pointer-events:none;display:flex;align-items:center;gap:12px;text-align:right;font:italic 17px var(--display)}
 .place small{display:block;margin-top:6px;font:500 9px var(--body);text-transform:uppercase;letter-spacing:.18em;color:#b1a7ae}
 .foot{height:57px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:#b0a7af}
 .foot>span,.foot>div{gap:14px}.foot button{padding:0}.foot a:hover,.foot button:hover,.guide-button:hover{color:#f2d2a6}
@@ -103,14 +103,25 @@ select{font:inherit;background:#1d1d28;border:1px solid var(--border);padding:7p
 .frequency{display:grid;grid-template-columns:112px 1fr 39px;gap:8px;font-size:11px;align-items:center;margin:8px 0;color:#dbd1d2}
 .frequency i{height:6px;background:#d1ae86;display:block}.frequency span:nth-child(2){background:#31303d}
 .lab-note{margin-top:17px}.lab-note a{text-decoration:underline;color:#e9cba2}
-@media(max-width:960px){.stage{min-height:470px}.menu-copy{top:12%}}
+@media(min-width:701px){.stage{width:min(100%,max(720px,calc((100svh - 131px)*1.6)));margin-inline:auto}}
 @media(max-width:700px){
   .shell{padding:0 10px}.masthead{height:57px}.brand{font-size:11px;gap:6px}.brand img{width:24px;height:24px}.record{display:none}
   .masthead nav button{padding:0 7px;font-size:11px}.nav-active:after{bottom:9px;left:7px;right:7px}
-  .stage{min-height:465px;aspect-ratio:auto}.menu-copy{top:12%;width:80%}.place{font-size:13px}.place small{font-size:7px}.place>span{display:none}
+  .stage{min-height:430px}.menu-copy{width:100%}.place{font-size:13px}.place small{font-size:7px}.place>span{display:none}
   h1{font-size:clamp(60px,15vw,100px);margin-bottom:20px}.menu-overlay{background:linear-gradient(90deg,#070910f0,#090a12a9 53%,#0b0d1617),linear-gradient(0deg,#090a12b9,transparent 25%)}
   .eyebrow{font-size:8px}.menu-copy .eyebrow{margin-bottom:19px}.tagline{margin-bottom:19px}
   .match{right:13%}.boss-hud{left:10%;right:10%}.lab-details{grid-template-columns:1fr}
+}
+.stage:has(.hud:not([hidden])){width:min(100%,max(260px,calc((100svh - 131px)*1.6)));min-height:0;aspect-ratio:1.6;margin-inline:auto}
+@media(max-width:700px){.stage:has(.hud:not([hidden])){width:min(100%,max(260px,calc((100svh - 114px)*1.6)))}}
+@media(max-height:560px){.stage:has(.menu-overlay:not([hidden])){min-height:390px}.menu-overlay{padding-block:12px}.menu-copy .eyebrow,.menu-copy .tagline{margin-bottom:12px}.menu-copy h1{margin-bottom:13px}}
+@media(max-height:460px){
+  .stage:has(.menu-overlay:not([hidden])){height:max(285px,calc(100svh - 85px));min-height:0;aspect-ratio:auto}
+  .menu-copy h1{font-size:clamp(44px,13svh,66px)}
+  .menu-copy .eyebrow,.menu-copy .tagline{margin-bottom:8px}
+  .menu-copy h1{margin-bottom:10px}
+  .menu-copy .guide-button{margin-top:6px}
+  .place{display:none}
 }
 @media(max-width:420px){
   .controls{grid-template-columns:1fr;gap:4px}.controls div{padding-bottom:3px}.panel{padding:22px 15px}.place{display:none}

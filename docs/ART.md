@@ -11,6 +11,14 @@ The poses are illustrated key frames. Some transitions, including shorter defens
 - Packed frames, separate collision shapes, and fixed-tick interpolation follow the techniques illustrated in the Godot documentation. [Sprite animation](https://docs.godotengine.org/en/stable/tutorials/2d/2d_sprite_animation.html) · [Physics interpolation](https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/physics_interpolation_introduction.html)
 - Timed deflection, posture and a proximity-based counter were tuned for this game. [Activision’s explanation of deflection and posture](https://support.activision.com/content/atvi/support/web/en/sekiro/articles/sekiro-shadows-die-twice-game-mechanics.html)
 
+## Cathedral platforms and fire
+
+The west ledge, elevated choir platform, and east ledge use cached Canvas masonry with broken edges, seams, and carved Gothic details. The simulation and renderer share each surface's position. Jumping and dashed movement keep the camera fixed on the full arena, with brief impact shake when reduced motion is off.
+
+Floor sigils, falling-fragment columns, and projectile paths show where hazards will become active. A solid sword tell identifies Burning Sword and Flame Counter as parryable. Layered flame shapes, drifting smoke, sparks, warm lighting, and distinct ignition and impact sounds accompany the damage windows. Fire impacts and phase changes reuse the combat event stream for audiovisual timing.
+
+Grimm's readable cues, gaps between projectiles, and punishable recovery informed the pacing. The Radiance informed the use of predictable ground hazards and elevated routes. The cathedral uses original fixed ledges, independent fire patterns, and its existing characters. [Grimm mechanics](https://hollowknight.wiki/w/Nightmare_King_Grimm) · [Radiance mechanics](https://hollowknight.wiki/w/The_Radiance) · [Linked Grimm gameplay](https://www.youtube.com/watch?v=ifTAzXP33Kk)
+
 ## Source prompts
 
 ### Wanderer combat poses

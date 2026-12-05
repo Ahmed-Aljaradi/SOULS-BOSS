@@ -70,8 +70,9 @@ export function renderLab(node, { report, kind, style, human }) {
   const m = select('adaptive');
   const { seeds, rounds, level, limit, switchTime } = report.protocol;
   const adaptation = report.results.adaptive.styles.switching;
-  const speed = adaptation.adaptationDecisions === null ? 'Threshold unavailable' :
-    'Decision '+adaptation.adaptationDecisions;
+  const speed = adaptation.adaptationDecisions === null
+    ? 'The adaptive sample did not establish a recovery threshold for this chart.'
+    : 'Decision '+adaptation.adaptationDecisions+' was within 0.03 of the adaptive mean at decisions 4–6.';
   const series = policies.map((p,i) => ({
     name:labels[p],color:colors[i],values:style==='all' ? report.results[p].rounds.map(r=>({n:r.n,mean:r.reward})) : select(p).reward
   }));
@@ -81,7 +82,7 @@ export function renderLab(node, { report, kind, style, human }) {
     '<p>'+ (style==='all'?'Mean reward for each chronological bout across seed and style runs.':'Four tactical decisions per bin. The last bin covers all remaining decisions.') +'</p></section>' +
     frequencies(m,'Adaptive tactics')+
     '<section class="lab-card"><h2>After a style switch</h2>'+graph(policies.map((p,i)=>({name:labels[p],color:colors[i],values:report.results[p].styles.switching.afterSwitch})),'Decision')+
-    '<p>'+speed+' reached within 0.03 of the adaptive mean at decisions 4–6. This descriptive threshold is sensitive to surviving bouts. The last point includes later decisions.</p></section>'+
+    '<p>'+speed+' Sample counts depend on how long bouts last. The last point includes later decisions.</p></section>'+
     '<section class="lab-card"><h2>Experiment protocol</h2><p>'+seeds+' seeds × '+rounds+' bouts per style and policy at level '+level+'. Each bout is capped at '+limit+' simulation seconds. The switching opponent changes from aggressive to evasive at '+switchTime+' seconds.</p><p>'+m.updates+' adaptive updates in the selected sample. Opponents are scripted combat agents.</p></section>'+
     '</div><p class="lab-note"><a href="assets/benchmark.json" download>Download benchmark summary</a> · <a href="docs/benchmark-decisions.jsonl.gz" download>Download decision logs</a> · <a href="output/pdf/souls-boss-user-guide.pdf">Read the user guide</a></p>');
 }

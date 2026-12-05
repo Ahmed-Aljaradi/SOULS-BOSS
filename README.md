@@ -2,15 +2,15 @@
 
 **Every victory makes you stronger. Every battle teaches your enemy.**
 
-### [▶ PLAY NOW](https://ahmed-aljaradi.github.io/souls-boss/) · [Download and Play](https://github.com/Ahmed-Aljaradi/souls-boss/releases/download/v1.1.0/SOULS-BOSS.zip?download=1) · [PDF User Guide](https://ahmed-aljaradi.github.io/souls-boss/output/pdf/souls-boss-user-guide.pdf)
+### [▶ PLAY NOW](https://ahmed-aljaradi.github.io/souls-boss/) · [Download v1.1.0](https://github.com/Ahmed-Aljaradi/souls-boss/releases/download/v1.1.0/SOULS-BOSS.zip?download=1) · [PDF User Guide](https://ahmed-aljaradi.github.io/souls-boss/output/pdf/souls-boss-user-guide.pdf)
 
-If GitHub Pages is unreachable, download the ZIP, extract it, and open **PLAY.html** in a desktop browser. The downloaded game runs offline without an install, server, or GitHub account.
+The current build is on GitHub Pages and runs locally from this checkout. The v1.1.0 ZIP is the previous offline edition. Extract it and open **PLAY.html** to play without an install or network connection.
 
 A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sovereign, improve your build after each victory, and face an opponent that learns which tactics work against you. The playable game and headless experiment share the same deterministic combat engine.
 
 ![Live duel in the ruined cathedral with the Wanderer and the Hollow Sovereign](output/playwright/arena.png)
 
-[Title screen](output/playwright/menu.png) · [Perfect parry](output/playwright/parry.png) · [Gameplay recording](output/playwright/duel.webm) · [Research Lab](output/playwright/research.png) · [Research methodology and limitations](docs/RESEARCH.md)
+[Title screen](output/playwright/menu.png) · [Perfect parry](output/playwright/parry.png) · [v1.1.0 gameplay recording](output/playwright/duel.webm) · [Research Lab](output/playwright/research.png) · [Research methodology and limitations](docs/RESEARCH.md)
 
 ## Play
 
@@ -23,6 +23,8 @@ A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sov
 | --- | --- |
 | Move | A / D |
 | Jump and double jump | Space. Hold to rise higher. |
+| Drop through a platform | Down + Space (S also works) |
+| Aim an airborne strike | Up or Down + J / K (W and S also work) |
 | Light attack and three-hit combo | J / left mouse |
 | Heavy attack | K |
 | Directional dodge | Left Shift |
@@ -31,7 +33,11 @@ A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sov
 | Heal | Q |
 | Pause / controls / retry | Escape / ? / R after defeat |
 
-Read the wind-up, evade the hit, and punish recovery. Dash invulnerability is brief. Orange warning lines indicate attacks or waves that cannot be parried. Jump ground waves and dash clear of dark-energy attacks. A perfect parry deals 14 boss HP and 38 posture damage. At full posture, the boss staggers for a critical counter. After a victory, choose an upgrade and enter the next level with restored resources. Your personal best is the highest boss level you reached in human play. Retry restores the current bout and keeps its upgrades.
+Tap guard within about 120 ms of a parryable hit to deal 14 boss HP and 38 posture damage. At full posture, the boss staggers for one close-range critical. Dashed amber markings and the **Evade** label identify unblockable fire hazards. The flaming sword strikes still accept a parry. You can dash once per jump and regain your aerial dash when you land.
+
+The two lower stone platforms lead to the elevated choir platform. Jump through from below, land from above, and hold Down while pressing Jump to drop back into melee range. The Guardian uses sword attacks and can vault into a high strike. At 65% health the Infernal Sovereign adds fire waves, eruptions, embers, and a burning blade. Below 30%, Abyssal Wrath can also leap onto platforms, drop meteors, and ignite two ground sections. A roof blocks falling meteors from hitting you underneath, and an unmarked floor lane remains open during Hellfire Floor.
+
+After a victory, choose an upgrade and enter the next level with restored resources. Your personal best is the highest boss level you reached in human play. Retry restores the current bout and keeps its upgrades.
 
 ## Run on Windows or locally
 
@@ -61,11 +67,11 @@ Each policy faced five scripted styles at level 2 over 12 seeds and eight ordere
 
 | Boss policy | Boss wins | Player wins | Boss win rate | Boss damage per fight | Player damage per fight | Mean duration |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Fixed | 97 / 480 | 383 / 480 | 20.2% | 178.6 HP | 332.8 HP | 15.5 s |
-| Random | 122 / 480 | 358 / 480 | 25.4% | 174.6 HP | 325.8 HP | 15.5 s |
-| Adaptive | 176 / 480 | 304 / 480 | 36.7% | 173.0 HP | 309.9 HP | 15.1 s |
+| Fixed | 82 / 480 | 398 / 480 | 17.1% | 163.6 HP | 330.2 HP | 15.2 s |
+| Random | 97 / 480 | 383 / 480 | 20.2% | 149.4 HP | 321.0 HP | 15.0 s |
+| Adaptive | 180 / 480 | 300 / 480 | 37.5% | 152.3 HP | 300.2 HP | 14.0 s |
 
-There were zero timeouts. Adaptive made **3,597 online updates** and won 54/96 against the switching opponent, versus 30/96 for fixed and 36/96 for random. The benchmark was rerun after the combat overhaul. Differences from the previous release include changes to both combat mechanics and agent behavior. See the [cached summary](assets/benchmark.json) and [raw decision logs](docs/benchmark-decisions.jsonl.gz).
+No bouts timed out. Adaptive made **2,894 online updates** and won 48/96 against the switching opponent, versus 25/96 for fixed and 27/96 for random. This run uses the three-phase cathedral, updated scripted opponents, and 25 model features. See the [cached summary](assets/benchmark.json) and [raw decision logs](docs/benchmark-decisions.jsonl.gz).
 
 ## Architecture
 
@@ -73,7 +79,7 @@ There were zero timeouts. Adaptive made **3,597 online updates** and won 54/96 a
 flowchart LR
     I["Human input or scripted duelist"] --> G["Shared 60 Hz combat rules"]
     G --> O["Observable combat events"]
-    O --> C["18 context features"]
+    O --> C["25 context features"]
     C --> P["Fixed, random or online epsilon-greedy policy"]
     P --> T["Legal tactic and attack wind-up"]
     T --> G
@@ -84,7 +90,7 @@ flowchart LR
     R --> D["Decision logs and Research Lab"]
 ```
 
-[Combat](game/combat.js) owns timing, collision and progression rules. [Learning](game/learning.js) owns context and weights. [Simulation](game/simulation.js) runs both the browser's AI duelist and the headless benchmark. [App](game/app.js) handles input, menus, resources and persistence. [Art](game/art.js) and [audio](game/audio.js) render the same combat events.
+[Combat](game/combat.js) owns timing and progression, with [Arena](game/arena.js) handling one-way surfaces and [Fire](game/fire.js) handling timed hazards. [Learning](game/learning.js) owns context and weights. [Simulation](game/simulation.js) runs both the browser's AI duelist and the headless benchmark. [App](game/app.js) handles input, menus, resources and persistence. [Art](game/art.js) and [audio](game/audio.js) render the same combat events.
 
 ## License and attribution
 

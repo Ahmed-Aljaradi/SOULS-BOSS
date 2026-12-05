@@ -4,4 +4,4 @@
 2. Run the seeded fixed, random, and adaptive experiment and present its measurements in the Research Lab.
 3. Validate gameplay and data, capture media, generate the PDF guide, and publish via GitHub Pages.
 
-The painted arena and pose atlases, movement overhaul, precision parry, posture and counters have been integrated into the existing game. The new benchmark reproduces 1,440 bouts and 3,597 adaptive updates. See GitHub Actions for the automated deployment and test results.
+The current cathedral has three one-way platforms, three Sovereign phases, eight fire attacks, and aimed aerial strikes. Combat version 3 reproduces 1,440 scripted bouts and 2,894 adaptive updates. GitHub Actions runs the headless and browser suites, deploys the game, and verifies its public downloads.

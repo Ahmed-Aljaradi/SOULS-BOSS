@@ -108,17 +108,17 @@ for key, action in keys:
     line(LEFT, y - 7, RIGHT)
     y -= 24
 
-y = section(326, "Parry and posture")
-y = block(LEFT, y, "A perfect parry prevents the hit, deals 14 boss HP damage, and builds 38 posture. When posture breaks, attack at close range for one critical counter. Evade orange warnings and jump ground waves.")
-y = block(LEFT, y - 7, "Hold Space for a higher jump. Tap again in the air to double jump. After a win, choose an upgrade and advance with restored health, stamina, and healing charges.")
+y = section(336, "Parry, posture, and platforms")
+y = block(LEFT, y, "A perfect parry prevents the hit, deals 14 boss HP damage, and builds 38 posture. When posture breaks, attack at close range for one critical counter. Evade dashed amber hazards. Burning Sword and Flame Counter can still be parried.")
+y = block(LEFT, y - 7, "Hold Space to jump higher, and tap again to double jump. Press Down + Space to drop through a platform. Aim an aerial strike with Up or Down. Jump to a platform during Hellfire Floor.")
 y = section(175, "Local installation")
-block(LEFT, y, "Download the offline ZIP from GitHub, extract all files, and open PLAY.html in a desktop browser. From a source checkout, run npm start with Node.js 22 or newer.")
+block(LEFT, y, "Open the latest game on GitHub Pages or run npm start from a checkout with Node.js 22 or newer. For offline play, extract the earlier v1.1.0 ZIP and open PLAY.html.")
 link(LEFT, 88, "OPEN GITHUB REPOSITORY", REPO, 9.5)
 pdf.showPage()
 
 chrome(3, "RESEARCH")
 text(LEFT, 671, "A boss that learns", 47, "Times-Roman")
-y = block(LEFT, 637, "A contextual epsilon-greedy bandit selects from five legal tactics. It scores each tactic using observed attacks, dodges, jumps, guards, movement, distance, reaction timing, and healing. Six new inputs capture guard use, parry attempts and results, and counters. It explores on 16 percent of decisions.")
+y = block(LEFT, 637, "A contextual epsilon-greedy bandit selects among the tactics available at the current range and phase. It scores each tactic using observed attacks, dodges, jumps, guards, movement, distance, reaction timing, and healing. It also observes platform use, airborne time, ground time, and repeated attacks. It explores on 16 percent of decisions.")
 y = block(LEFT, y - 10, "After a tactic, the model updates its weights using a reward from actual damage dealt minus 0.72 times damage received, with a small penalty on whiffs. The reward is bounded to [-1, 1]. Settings can reset the local model.")
 
 text(LEFT, 490, "Seeded benchmark", 25, "Times-Roman")

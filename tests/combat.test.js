@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Fight, moves, timings, upgradeOptions } from '../game/combat.js';
+import { platforms } from '../game/arena.js';
+import { fireMoves } from '../game/fire.js';
 import { Bandit, Observations, features, rng, strategies } from '../game/learning.js';
 
 function advance(fight, frames, input = {}) {
@@ -168,7 +170,7 @@ test('context is bounded and expires, and per-arm estimates learn, explore and r
   assert.equal(new Bandit().updates,0);
   const legacy=new Bandit({updates:17,weights:strategies.map(()=>Array(12).fill(.2))});
   assert.equal(legacy.updates,17);
-  assert.deepEqual(legacy.weights[0],[...Array(12).fill(.2),...Array(6).fill(0)]);
+  assert.deepEqual(legacy.weights[0],[...Array(12).fill(.2),...Array(features.length-12).fill(0)]);
 });
 
 test('adaptive rewards come from observed combat and only adaptive fights update the model', () => {
@@ -271,4 +273,107 @@ test('dash buffers through recovery and a strike cannot hit twice', () => {
   advance(f,7);
   assert.equal(f.player.action.type,'dash');
   assert.equal(f.boss.hp,hp-38);
+});
+
+
+test('one-way platforms allow ascent, transfer, aerial dash and drop-through', () => {
+  const f=practice();
+  const [west,choir]=platforms;
+  const {player:p}=f;
+  p.x=west.right-36;
+  f.tick({jump:true,jumpHeld:true});
+  advance(f,19,{jumpHeld:true});
+  assert.ok(p.y>west.y);
+  assert.equal(p.platform,null);
+  advance(f,52,{jumpHeld:true});
+  assert.equal(p.platform,west);
+  f.tick({jump:true,jumpHeld:true,move:1});
+  advance(f,18,{jumpHeld:true,move:1});
+  f.tick({jump:true,jumpHeld:true,move:1});
+  advance(f,1,{jumpHeld:true,move:1});
+  f.tick({dash:true,move:1,jumpHeld:true});
+  assert.equal(p.airDash,true);
+  advance(f,18,{move:-1,jumpHeld:true});
+  advance(f,31,{jumpHeld:true});
+  assert.equal(p.platform,choir);
+  assert.equal(p.airDash,false);
+  f.tick({jump:true,drop:true});
+  assert.ok(p.y<choir.y);
+  assert.equal(p.platform,null);
+  advance(f,55);
+  assert.equal(p.y,0);
+});
+
+test('airborne up and down attacks connect at their own vertical ranges', () => {
+  for (const aim of [-1,1]) {
+    const f=practice();
+    const {player:p,boss:b}=f;
+    Object.assign(p,{grounded:false,y:aim>0?38:240,vy:105});
+    Object.assign(b,{x:p.x+34,y:aim>0?207:0});
+    f.updateBoss=()=>{};
+    f.tick({light:true,aim});
+    assert.equal(p.action.aerialAim,aim>0?'up':'down');
+    const hp=b.hp;
+    advance(f,16,{jumpHeld:true});
+    assert.ok(b.hp<hp);
+  }
+});
+
+test('phases unlock fire at health boundaries and play transitions before attacking', () => {
+  const f=practice();
+  f.boss.hp=Math.floor(f.boss.maxHp*.65);
+  f.tick();
+  assert.equal(f.boss.phase,2);
+  assert.ok(f.boss.phaseTime>0);
+  f.boss.hp=Math.floor(f.boss.maxHp*.30);
+  advance(f,70);
+  assert.equal(f.boss.phase,3);
+  assert.deepEqual(f.events.filter(e=>e.type==='phase').map(e=>e.phase),[2,3]);
+  assert.equal(f.boss.action,null);
+});
+
+test('bandit learns on terrain observations and migrates eighteen-feature saves', () => {
+  const observation=new Observations();
+  for (const kind of ['west','choir','choir','east','air','ground']) observation.record(1,'terrain',kind);
+  for (const pattern of [1,1,4]) observation.record(1,'attack',pattern);
+  observation.record(1,'platformLand');
+  const context=observation.context(2,180,{grounded:true,y:0});
+  const values=Object.fromEntries(features.map((name,i)=>[name,context[i]]));
+  assert.deepEqual([values.platformLandings,values.airTime,values.choirTime,values.groundTime,values.repeatedAttack],
+    [.2,1/6,1/3,1/6,.5]);
+  const saved={ updates:7,weights:strategies.map(()=>Array(18).fill(.1)) };
+  const bandit=new Bandit(saved);
+  assert.deepEqual(bandit.weights[0],[...Array(18).fill(.1),...Array(features.length-18).fill(0)]);
+  bandit.learn(0,context,.9);
+  assert.ok(bandit.weights[0][features.indexOf('choirTime')]>0);
+});
+
+test('each fire attack telegraphs, hits an exposed player and has an escape route', () => {
+  const setups={
+    infernalWave:{ x:720,bossX:480,dodge:(f)=>({jump:f.boss.action?.t>1.03,jumpHeld:true}) },
+    eruption:{ x:720,bossX:480,dodge:()=>({move:1}) },
+    barrage:{ x:720,bossX:480,dodge:()=>({move:-1,dash:true,jump:true,jumpHeld:true}) },
+    burningSword:{ x:720,bossX:615,dodge:()=>({move:1}) },
+    meteors:{ x:545,bossX:390,dodge:()=>({move:1}) },
+    crimsonLeap:{ x:720,bossX:480,dodge:()=>({move:1}) },
+    hellfire:{ x:410,bossX:640,dodge:f=>({jump:f.boss.action?.t>.86 && !f.player.platform,jumpHeld:true}) },
+    flameCounter:{ x:720,bossX:615,dodge:f=>({move:1,dash:f.boss.action?.t>.44}) }
+  };
+  for (const [name,spec] of Object.entries(fireMoves)) {
+    const setup=setups[name];
+    for (const escaping of [false,true]) {
+      const f=practice();
+      f.player.x=setup.x;
+      f.boss.x=setup.bossX;
+      f.boss.phase=spec.phase;
+      f.startMove(name);
+      assert.equal(f.drain()[0].type,'fireTell',name);
+      const hp=f.player.hp;
+      advance(f,22);
+      assert.equal(f.player.hp,hp,name+' windup');
+      for(let i=0;i<400 && f.boss.action;i++) f.tick(escaping ? setup.dodge(f) : {});
+      assert.equal(f.boss.action,null,name+' recovery');
+      assert.equal(f.player.hp===hp,escaping,name+(escaping?' escape':' damage'));
+    }
+  }
 });

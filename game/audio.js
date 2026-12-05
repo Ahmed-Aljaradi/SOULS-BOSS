@@ -65,11 +65,12 @@ export class Sound {
     src.start(t,Math.random()*.37,length);
   }
 
-  play(type, heavy) {
+  play(type, heavy, event) {
     if (this.context?.state !== 'running') return;
     if (type === 'swing') this.breath(heavy ? 1250 : 3070,.16,.24);
     if (type === 'bossSwing' || type === 'shock') {
-      this.breath(type === 'shock' ? 450 : 1150,.33,.42);
+      this.breath(type === 'shock' ? 450 : event?.fire ? 1520 : 1150,.33,.42);
+      if (event?.fire) this.tone(204,78,.22,.11,'sawtooth');
       this.tone(106,42,.3,.22,'triangle');
     }
     if (type === 'tell') this.tone(155,85,.19,.06,'triangle');
@@ -86,7 +87,24 @@ export class Sound {
       this.tone(145,62,.39,.25,'triangle');
       this.tone(870,551,.42,.20,'triangle');
     }
-    if (type === 'phase') this.tone(63,108,.62,.20,'triangle');
+    if (type === 'fireTell') {
+      this.breath(570,.34,.16,'lowpass');
+      this.tone(76,146,.43,.11,'triangle');
+    }
+    if (type === 'fireCast') {
+      this.breath(1870,.25,.27);
+      this.tone(172,62,.28,.14,'triangle');
+    }
+    if (type === 'fireImpact') {
+      this.breath(680,.37,.36);
+      this.tone(72,31,.39,.23);
+    }
+    if (type === 'phase') {
+      const wrath=event?.phase===3;
+      this.breath(wrath?880:480,.72,.25,'lowpass');
+      this.tone(wrath?43:63,108,.68,.20,'triangle');
+      this.tone(wrath?190:146,75,.62,.16,'sine',.14);
+    }
     if (type === 'dash') this.breath(1380,.17,.25);
     if (type === 'jump' || type === 'doubleJump') this.tone(115,192,.13,.08,'triangle');
     if (type === 'land') this.breath(340,.13,.24,'lowpass');
