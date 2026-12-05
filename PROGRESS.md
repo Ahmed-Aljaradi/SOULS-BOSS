@@ -4,4 +4,4 @@
 2. Run the seeded fixed, random, and adaptive experiment and present its measurements in the Research Lab.
 3. Validate gameplay and data, capture media, generate the PDF guide, and publish via GitHub Pages.
 
-The playable game, Research Lab, benchmark cache, motion capture, screenshots, and PDF guide are in place. The full benchmark reproduces 1,440 bouts and 4,450 adaptive updates. See GitHub Actions for the automated deployment and test results.
+The painted arena and pose atlases, movement overhaul, precision parry, posture and counters have been integrated into the existing game. The new benchmark reproduces 1,440 bouts and 3,597 adaptive updates. See GitHub Actions for the automated deployment and test results.

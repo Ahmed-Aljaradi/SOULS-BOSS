@@ -5,6 +5,9 @@ export const HEIGHT = 900;
 export const FLOOR = 707;
 export const STEP = 1 / 60;
 export const LIMIT = 75;
+export const COMBAT_VERSION = 2;
+export const timings = Object.freeze({ jumpBuffer: .105, coyote: .095, attackBuffer: .17,
+  dashBuffer: .12, guardBuffer: .10, parry: .12, parryRecovery: .30 });
 const LEFT = 145;
 const RIGHT = 1295;
 const direction = n => Math.sign(n) || 1;
@@ -35,7 +38,22 @@ const attacks = [
   { wind: .106, live: .11, end: .365, cost: 13, damage: 20, reach: 140 },
   { wind: .14, live: .13, end: .46, cost: 15, damage: 27, reach: 153 }
 ];
-const heavy = { wind: .29, live: .16, end: .66, cost: 26, damage: 38, reach: 157 };
+const heavy = { wind: .255, live: .145, end: .60, cost: 26, damage: 38, reach: 157 };
+const critical = { wind: .195, live: .095, end: .58, cost: 0, damage: 64, reach: 146 };
+const PLAYER_BODY = { halfWidth: 21, low: 10, high: 101 };
+const BOSS_BODY = { halfWidth: 34, low: 10, high: 184 };
+
+function intersects(x, y, dir, reach, low, high, target, body, radial = false) {
+  const dx = (target.x - x) * dir;
+  return (radial ? Math.abs(dx) - body.halfWidth < reach : dx + body.halfWidth > 0 && dx - body.halfWidth < reach) &&
+    y + high > target.y + body.low && y + low < target.y + body.high;
+}
+
+export function activeBossCut(action) {
+  const t = action.t - action.wind;
+  const width = action.name === 'thrust' ? .26 : .115;
+  return action.spec.cuts.findIndex(cut => t >= cut && t < cut + width);
+}
 
 export const upgrades = [
   { key: 'vigor', name: 'Iron Pulse', detail: '+18 maximum health', cap: 7 },
@@ -69,12 +87,15 @@ export class Fight {
       x: 430, y: 0, vx: 0, vy: 0, facing: 1, jumps: 0, block: 0, parry: 0,
       maxHp: 116 + 18 * (build.vigor || 0), maxStamina: 100 + 13 * (build.breath || 0),
       charges: 3, dashCooldown: 0, invulnerable: 0, stun: 0, action: null, combo: 0,
-      staminaDelay: 0, move: 0, landed: 0, hit: 0, damageDealt: 0, buffer: null, jumpBuffer: 0
+      staminaDelay: 0, move: 0, landed: 0, hit: 0, damageDealt: 0, buffer: null, jumpBuffer: 0,
+      dashBuffer: 0, dashDir: 0, guardBuffer: 0, guardHeld: false, parryCooldown: 0,
+      parryPose: 0, counter: 0, grounded: true, coyote: timings.coyote, rising: 0, turning: 0
     };
     this.boss = {
       x: 990, y: 0, facing: -1, maxHp: Math.round(306 * (1 + Math.min(1.45, (level - 1) * .14))),
       power: 1 + Math.min(.65, (level - 1) * .065), pace: 1 - Math.min(.20, (level - 1) * .024),
-      stun: 0, hit: 0, move: 0, action: null, damageDealt: 0, phase: 1
+      stun: 0, hit: 0, move: 0, vx: 0, action: null, damageDealt: 0, phase: 1,
+      phaseTime: 0, posture: 0, maxPosture: 100, postureDelay: 0, broken: 0, criticalUsed: false
     };
     this.player.hp = this.player.maxHp;
     this.player.stamina = this.player.maxStamina;
@@ -106,58 +127,100 @@ export class Fight {
 
   playerAttack(type, combo = 0) {
     const p = this.player;
-    const heavyAttack = type === 'heavy';
-    const spec = heavyAttack ? heavy : attacks[combo];
+    const b = this.boss;
+    const opening = b.broken > .22 && !b.criticalUsed && Math.abs(b.x-p.x) < 147 &&
+      Math.abs(p.y-b.y) < 58 && (b.x-p.x)*p.facing > 0;
+    const spec = opening ? critical : type === 'heavy' ? heavy : attacks[combo];
     if (!this.spend(spec.cost)) return false;
+    const counter = p.counter > 0 || opening;
     p.combo = combo;
-    p.action = { type, t: 0, spec, hit: false, dir: p.facing };
+    p.action = { type: opening ? 'critical' : type, t: 0, spec, hit: false, dir: p.facing, counter };
+    p.counter = 0;
+    if (opening) {
+      b.criticalUsed = true;
+      b.broken = Math.max(b.broken, .38);
+    }
     this.observe('attack');
+    if (counter) this.observe('counter');
     return true;
+  }
+
+  playerTimers(input, dt) {
+    const p = this.player;
+    const hadParry = p.parry > 0;
+    for (const timer of ['dashCooldown', 'invulnerable', 'stun', 'staminaDelay', 'parry',
+      'landed', 'hit', 'jumpBuffer', 'dashBuffer', 'guardBuffer', 'parryCooldown',
+      'parryPose', 'counter', 'coyote', 'rising', 'turning']) {
+      p[timer] = Math.max(0, p[timer] - dt);
+    }
+    if (hadParry && !p.parry) {
+      p.parryCooldown = timings.parryRecovery;
+      this.observe('parryFail');
+    }
+    if (input.light || input.heavy) p.buffer = { type: input.heavy ? 'heavy' : 'light', expires: this.time + timings.attackBuffer };
+    if (p.buffer?.expires < this.time) p.buffer = null;
+    if (input.jump) p.jumpBuffer = timings.jumpBuffer;
+    if (input.dash) {
+      p.dashBuffer = timings.dashBuffer;
+      p.dashDir = input.move || 0;
+    }
+    const guard = Boolean(input.block);
+    if ((input.parry || (guard && !p.guardHeld)) && !p.parryCooldown && !p.parry) {
+      p.guardBuffer = timings.guardBuffer;
+    }
+    p.guardHeld = guard;
+  }
+
+  face(move) {
+    if (!move || move === this.player.facing) return;
+    this.player.facing = move;
+    this.player.turning = .095;
   }
 
   updatePlayer(input, dt) {
     const p = this.player;
     const b = this.boss;
-    for (const timer of ['dashCooldown', 'invulnerable', 'stun', 'staminaDelay', 'parry', 'landed', 'hit', 'jumpBuffer']) {
-      p[timer] = Math.max(0, p[timer] - dt);
-    }
-    if (input.light) p.buffer = { type: 'light', expires: this.time + .18 };
-    if (input.heavy) p.buffer = { type: 'heavy', expires: this.time + .16 };
-    if (input.jump) p.jumpBuffer = .13;
-    if (p.buffer?.expires < this.time) p.buffer = null;
+    this.playerTimers(input, dt);
     const move = input.move || 0;
-    const wasBlocking = p.block > 0;
-    p.block = input.block && !p.action && p.stun === 0 ? p.block + dt : 0;
-    if (p.block && !wasBlocking) {
-      p.parry = .15;
-      this.observe('block');
-      this.react();
-      this.emit('guard');
-    }
     if (move && p.move && move !== p.move) this.observe('reverse');
     if (move) p.move = move;
 
-    if (p.stun === 0) {
-      const action = p.action;
-      const canDash = !action || (action.spec && action.t > action.spec.wind + action.spec.live);
-      if (input.dash && canDash && p.dashCooldown === 0 && this.spend(22)) {
-        p.facing = move || p.facing;
-        p.action = { type: 'dash', t: 0, dir: p.facing };
-        p.invulnerable = .175;
-        p.dashCooldown = .66 - (this.build.footwork || 0) * .055;
-        p.block = 0;
-        p.parry = 0;
-        this.observe('dash');
-        this.react();
-        this.emit('dash');
-      }
-      if (!p.action && !p.block) {
-        if (move) p.facing = move;
-        if (p.jumpBuffer && p.jumps < 2) {
-          const first = p.y === 0;
-          p.vy = first ? 648 : 560;
-          p.jumps++;
-          p.jumpBuffer = 0;
+    const action = p.action;
+    const recover = action?.spec && action.t >= action.spec.wind + action.spec.live + .025;
+    if (!p.stun && p.dashBuffer && (!action || recover) && !p.dashCooldown && this.spend(22)) {
+      this.face(p.dashDir || move);
+      p.action = { type: 'dash', t: 0, dir: p.facing };
+      p.invulnerable = .16;
+      p.dashCooldown = .60 - (this.build.footwork || 0) * .055;
+      p.dashBuffer = p.parry = p.guardBuffer = 0;
+      this.observe('dash');
+      this.react();
+      this.emit('dash');
+    } else if (!p.stun && p.guardBuffer && (!action || recover)) {
+      if (p.action) p.action = null;
+      this.face(move);
+      p.parry = timings.parry;
+      p.guardBuffer = 0;
+      this.observe('parryAttempt');
+      this.react();
+      this.emit('guard');
+    }
+
+    const wasBlocking = p.block > 0;
+    p.block = p.guardHeld && !p.action && !p.stun && !p.counter ? p.block + dt : 0;
+    if (p.block && !wasBlocking) this.observe('block');
+
+    if (!p.stun) {
+      if (!p.action && !p.block && !p.parry) {
+        this.face(move);
+        if (p.jumpBuffer && (p.grounded || p.coyote || p.jumps < 2)) {
+          const first = p.grounded || p.coyote > 0;
+          p.vy = first ? 660 : 595;
+          p.jumps = first ? 1 : 2;
+          p.grounded = false;
+          p.coyote = 0;
+          p.jumpBuffer = p.landed = 0;
+          p.rising = .20;
           this.observe('jump');
           this.react();
           this.emit(first ? 'jump' : 'doubleJump');
@@ -175,35 +238,42 @@ export class Fight {
       }
       this.playerAction(dt);
       const current = p.action;
-      const free = !current;
-      const speed = p.block ? 118 : 297;
-      const attackLunge = current?.spec && current.t >= current.spec.wind && current.t < current.spec.wind + .075;
-      if (current?.type === 'dash' && current.t < .18) {
-        p.vx = current.dir * 860;
-      } else if (attackLunge) {
-        p.vx = current.dir * 160;
+      const lunge = current?.spec && current.t >= current.spec.wind - .045 && current.t < current.spec.wind + .08;
+      if (current?.type === 'dash' && current.t < .16) {
+        p.vx = current.dir * (current.t < .10 ? 1010 : 820);
+      } else if (lunge) {
+        p.vx = current.dir * (current.type === 'critical' ? 260 : 204);
       } else {
-        p.vx = approach(p.vx, free ? move * speed : 0, (move ? 2290 : 2960) * dt);
+        const speed = p.block || p.parry ? 108 : p.grounded ? 332 : 304;
+        const accel = p.grounded ? (move ? 4350 : 5500) : (move ? 3220 : 1020);
+        p.vx = approach(p.vx, current ? 0 : move * speed, accel * dt);
       }
     } else {
-      p.vx = approach(p.vx, 0, 1440 * dt);
+      p.vx = approach(p.vx, 0, 1580 * dt);
     }
+
     const previous = p.x;
     p.x = clamp(p.x + p.vx * dt, LEFT, RIGHT);
-    if (p.y < 80 && b.y < 70 && p.action?.type !== 'dash' && Math.abs(b.x - p.x) < 40) {
-      p.x = clamp(b.x + direction(previous - b.x) * 40, LEFT, RIGHT);
+    if (p.y < 76 && b.y < 67 && p.action?.type !== 'dash' && Math.abs(b.x - p.x) < 43) {
+      p.x = clamp(b.x + direction(previous - b.x) * 43, LEFT, RIGHT);
     }
-    if (p.y > 0 || p.vy > 0) {
+    if (!p.grounded) {
+      if (input.jumpHeld === false && p.vy > 240) p.vy = 240;
+      const dash = p.action?.type === 'dash' && p.action.t < .16;
+      const gravity = dash ? 420 : p.vy < 0 ? 2490 : input.jumpHeld && p.vy < 135 ? 1260 : 1920;
       p.y += p.vy * dt;
-      p.vy -= (p.action?.type === 'dash' && p.action.t < .18 ? 260 : 1780) * dt;
+      p.vy = Math.max(-960, p.vy - gravity * dt);
       if (p.y <= 0) {
         p.y = p.vy = p.jumps = 0;
-        p.landed = .14;
+        p.grounded = true;
+        p.landed = .12;
         this.emit('land');
       }
+    } else {
+      p.coyote = timings.coyote;
     }
     if (!p.staminaDelay && !p.block && !p.action) {
-      p.stamina = Math.min(p.maxStamina, p.stamina + (34 + (this.build.resolve || 0) * 4) * dt);
+      p.stamina = Math.min(p.maxStamina, p.stamina + (36 + (this.build.resolve || 0) * 4) * dt);
     }
   }
 
@@ -214,16 +284,17 @@ export class Fight {
     const previous = a.t;
     a.t += dt;
     if (a.spec) {
-      if (previous < a.spec.wind && a.t >= a.spec.wind) this.emit('swing', p.x, p.y, { heavy: a.type === 'heavy' });
-      if (!a.hit && a.t >= a.spec.wind && a.t < a.spec.wind + a.spec.live) {
-        const b = this.boss;
-        const dx = (b.x - p.x) * a.dir;
-        if (dx > -18 && dx < a.spec.reach && p.y + 38 >= b.y && p.y < b.y + 181) {
-          a.hit = true;
-          this.hitBoss(a.spec.damage * (1 + .09 * (this.build.edge || 0)), a.type === 'heavy');
-        }
+      const strong = a.type !== 'light';
+      if (previous < a.spec.wind && a.t >= a.spec.wind) {
+        this.emit('swing', p.x, p.y, { heavy: strong, dir: a.dir, reach: a.spec.reach, combo: p.combo });
       }
-      if (a.t >= a.spec.end - .075 && p.buffer?.type === 'light' && a.type === 'light' &&
+      if (!a.hit && a.t >= a.spec.wind && a.t < a.spec.wind + a.spec.live &&
+          intersects(p.x, p.y, a.dir, a.spec.reach, strong ? 18 : 38, strong ? 128 : 100, this.boss, BOSS_BODY)) {
+        a.hit = true;
+        const boost = a.counter && a.type !== 'critical' ? 1.20 : 1;
+        this.hitBoss(a.spec.damage * boost * (1 + .09 * (this.build.edge || 0)), strong, a.type === 'critical');
+      }
+      if (a.t >= a.spec.end - .087 && p.buffer?.type === 'light' && a.type === 'light' &&
           this.playerAttack('light', (p.combo + 1) % attacks.length)) {
         p.buffer = null;
         return;
@@ -236,10 +307,10 @@ export class Fight {
         this.emit('heal');
       }
       if (a.t >= .9) p.action = null;
-    } else if (a.t >= .27) p.action = null;
+    } else if (a.t >= .225) p.action = null;
   }
 
-  hitBoss(damage, heavyAttack) {
+  hitBoss(damage, heavyAttack, criticalHit = false) {
     const b = this.boss;
     const a = b.action;
     if (a?.spec.guard && a.t >= a.wind && a.t <= a.wind + a.spec.live &&
@@ -252,13 +323,37 @@ export class Fight {
       }
       damage *= .45;
     }
-    const dealt = Math.min(b.hp, Math.round(damage * (b.stun ? 1.18 : 1)));
+    const dealt = this.damageBoss(damage);
+    const recover = !a || a.t >= a.wind + a.spec.live;
+    if (recover || b.broken) b.vx = this.player.facing * (heavyAttack ? 205 : 95);
+    this.freeze = criticalHit ? .135 : heavyAttack ? .073 : .047;
+    this.emit(criticalHit ? 'critical' : 'bossHit', b.x, b.y + 90, { damage: dealt, heavy: heavyAttack });
+    this.addPosture(heavyAttack ? 17 : 8);
+    if (heavyAttack && recover) b.stun = Math.max(b.stun, .18);
+  }
+
+  damageBoss(damage) {
+    const b = this.boss;
+    const dealt = Math.min(b.hp, Math.round(damage));
     b.hp -= dealt;
     this.player.damageDealt += dealt;
-    b.hit = .14;
-    this.freeze = heavyAttack ? .084 : .053;
-    this.emit('bossHit', b.x, b.y + 90, { damage: dealt, heavy: heavyAttack });
-    if (heavyAttack && (!a || a.t >= a.wind + a.spec.live)) b.stun = Math.max(b.stun, .22);
+    b.hit = .145;
+    return dealt;
+  }
+
+  addPosture(amount) {
+    const b = this.boss;
+    if (b.broken || b.hp <= 0) return;
+    b.posture = Math.min(b.maxPosture, b.posture + amount);
+    b.postureDelay = 2.10;
+    if (b.posture < b.maxPosture) return;
+    b.broken = 1.24;
+    b.criticalUsed = false;
+    b.action = null;
+    b.vx = 0;
+    b.y = 0;
+    this.closeDecision();
+    this.emit('postureBreak', b.x, b.y + 114);
   }
 
   hitPlayer(damage, origin, parryable = true) {
@@ -266,17 +361,31 @@ export class Fight {
     const b = this.boss;
     if (p.invulnerable || p.hp <= 0) return 'evade';
     const frontal = (origin - p.x) * p.facing >= -12;
-    if (parryable && frontal && p.block && p.parry && this.spend(9)) {
-      b.stun = .67;
+    if (parryable && frontal && p.parry && this.spend(8)) {
+      p.parry = p.block = 0;
+      p.parryCooldown = .22;
+      p.parryPose = .27;
+      p.counter = .52;
+      const dealt = this.damageBoss(14);
+      this.observe('parrySuccess');
+      b.stun = .55;
+      b.action = null;
+      b.vx = p.facing * 105;
       b.y = 0;
-      if (b.action) b.action.parried = true;
+      this.freeze = .10;
+      this.emit('parry', p.x + p.facing * 64, p.y + 72, { damage: dealt, dir: p.facing });
+      this.addPosture(38);
       this.closeDecision();
-      this.nextTurn = Math.max(this.nextTurn, this.time + .56);
-      this.freeze = .12;
-      this.emit('parry', p.x + p.facing * 23, p.y + 62);
+      this.nextTurn = Math.max(this.nextTurn, this.time + .65);
       return 'parry';
     }
     const guarded = frontal && p.block && this.spend(22);
+    if (guarded) this.observe('blocked');
+    if (p.parry) {
+      p.parry = 0;
+      p.parryCooldown = timings.parryRecovery;
+      this.observe('parryFail');
+    }
     const dealt = Math.min(p.hp, Math.ceil(damage * (guarded ? .19 : 1)));
     p.hp -= dealt;
     b.damageDealt += dealt;
@@ -286,7 +395,7 @@ export class Fight {
     p.vx = direction(p.x - origin) * (guarded ? 175 : 452);
     p.action = null;
     this.freeze = .057;
-    this.emit(guarded ? 'deflect' : 'playerHit', p.x, p.y + 57, { damage: dealt });
+    this.emit(guarded ? 'deflect' : 'playerHit', p.x, p.y + 57, { damage: dealt, dir: direction(p.x-origin) });
     return guarded ? 'guard' : 'hit';
   }
 
@@ -294,6 +403,7 @@ export class Fight {
     const b = this.boss;
     const spec = moves[name];
     b.facing = direction(this.player.x - b.x);
+    b.vx = 0;
     b.action = { name, spec, t: 0, dir: b.facing, wind: spec.wind * b.pace, strikes: new Set() };
     this.lastMove = name;
     this.emit('tell', b.x, b.y, { name });
@@ -339,18 +449,40 @@ export class Fight {
     const p = this.player;
     const distance = Math.abs(p.x - b.x);
     b.hit = Math.max(0, b.hit - dt);
-    b.phase = b.hp / b.maxHp <= .42 ? 2 : 1;
+    b.postureDelay = Math.max(0, b.postureDelay - dt);
+    if (b.broken > 0) {
+      b.broken = Math.max(0, b.broken - dt);
+      if (!b.broken) b.posture = 0;
+      b.move = 0;
+      return;
+    }
+    if (!b.postureDelay) b.posture = Math.max(0, b.posture - (b.hp / b.maxHp > .45 ? 16 : 9) * dt);
+    if (b.phase === 1 && b.hp / b.maxHp <= .42 && !b.action && !b.stun) {
+      b.phase = 2;
+      b.phaseTime = .58;
+      b.vx = 0;
+      this.emit('phase', b.x, b.y + 95);
+    }
+    if (b.phaseTime > 0) {
+      b.phaseTime = Math.max(0, b.phaseTime - dt);
+      b.move = 0;
+      return;
+    }
     if (b.stun > 0) {
       b.stun = Math.max(0, b.stun - dt);
       b.move = 0;
-      if (b.action) b.action.t += dt;
+      b.x = clamp(b.x + b.vx * dt, LEFT, RIGHT);
+      b.vx = approach(b.vx, 0, 780 * dt);
       return;
     }
     const a = b.action;
     if (!a) {
       b.facing = direction(p.x - b.x);
-      b.move = distance > 130 ? 1 : 0;
-      if (b.move) b.x = clamp(b.x + b.facing * (b.phase === 2 ? 154 : 127) * dt, LEFT, RIGHT);
+      const target = distance > 124 ? b.facing * (b.phase === 2 ? 172 : 140) : 0;
+      b.vx = approach(b.vx, target, (target ? 810 : 1700) * dt);
+      b.move = Math.abs(b.vx) > 15 ? 1 : 0;
+      const travel = b.facing * clamp(b.vx * b.facing * dt, -5, Math.max(0,distance-52));
+      b.x = clamp(b.x + travel, LEFT, RIGHT);
       if (this.time >= this.nextTurn && distance < 680 && !this.projectiles.length) this.choose(distance);
       return;
     }
@@ -367,17 +499,19 @@ export class Fight {
     }
     b.x = clamp(b.x, LEFT, RIGHT);
     if (previous < a.wind && live >= 0) {
-      if (!spec.guard) this.emit(spec.shock ? 'shock' : 'bossSwing', b.x, b.y, { name: a.name, dir: a.dir, reach: spec.reach });
+      if (spec.shock) this.emit('shock', b.x, b.y, { name: a.name, dir: a.dir, reach: spec.reach });
       if (spec.wave) this.projectiles.push({ x: b.x + a.dir * 46, dir: a.dir, life: 1.18, ...spec.wave, damage: spec.damage });
     }
-    for (const [i, cut] of spec.cuts.entries()) {
-      if (a.strikes.has(i) || live < cut || live > cut + (a.name === 'thrust' ? .31 : .135)) continue;
-      const dx = (p.x - b.x) * a.dir;
-      const within = spec.shock ? Math.abs(dx) < spec.reach : dx > -21 && dx < spec.reach;
-      if (within && p.y < b.y + spec.top && p.y + 72 > b.y) {
-        a.strikes.add(i);
-        if (this.hitPlayer(spec.damage * b.power, b.x, !spec.shock) === 'parry') return;
-      }
+    const cut = activeBossCut(a);
+    if (cut >= 0 && a.emitted !== cut) {
+      a.emitted = cut;
+      if (!spec.shock) this.emit('bossSwing', b.x, b.y, { name: a.name, dir: a.dir, reach: spec.reach });
+    }
+    const low = spec.shock || spec.pose === 'overhead' ? 0 : 34;
+    if (cut >= 0 && !a.strikes.has(cut) &&
+        intersects(b.x, b.y, a.dir, spec.reach, low, spec.top, p, PLAYER_BODY, spec.shock)) {
+      a.strikes.add(cut);
+      if (this.hitPlayer(spec.damage * b.power, b.x, !spec.shock) === 'parry') return;
     }
     if (a.counter && live >= spec.live) {
       this.startMove('riposte');
@@ -403,9 +537,11 @@ export class Fight {
       const dx = this.boss.x - this.player.x;
       this.observe('distance', Math.abs(dx));
       this.observe('advance', clamp((input.move || 0) * direction(dx) * .15, -.15, .15));
+      if (this.player.block) this.observe('heldBlock');
     }
     this.updatePlayer(input, STEP);
     if (this.boss.hp > 0) this.updateBoss(STEP);
+    else this.projectiles.length = 0;
     this.projectiles = this.projectiles.filter(wave => {
       wave.life -= STEP;
       wave.x += wave.dir * wave.speed * STEP;

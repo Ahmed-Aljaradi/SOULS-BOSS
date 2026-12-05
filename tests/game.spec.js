@@ -58,12 +58,22 @@ test('simulated victory offers a real upgrade and advances the next live duel',a
   await page.getByRole('button',{name:'AI vs AI'}).click();
   await page.getByRole('button',{name:'Set Up Duel'}).click();
   await page.getByLabel('Opponent style').selectOption('defensive');
-  await page.getByLabel('Seed (optional)').fill('84');
+  await page.getByLabel('Seed (optional)').fill('71');
+  const feedbackHistory=await page.locator('#feedback').evaluateHandle(node => {
+    const messages=new Set();
+    new MutationObserver(()=>messages.add(node.textContent)).observe(node,{childList:true,subtree:true});
+    return messages;
+  });
   await page.getByRole('button',{name:'Watch Duel'}).click();
   await expect(page.locator('#level')).toHaveText('Level 1');
-  await page.waitForTimeout(4300);
+  await expect(page.getByRole('progressbar',{name:'Boss posture'})).toBeVisible();
+  await page.waitForTimeout(1150);
   await capture(page,'arena');
+  await expect(page.locator('#feedback')).toContainText('Perfect parry');
+  await capture(page,'parry');
+  await expect(page.locator('#boss-posture')).toHaveAttribute('data-broken','true');
   await expect(page.getByRole('heading',{name:'BOSS DEFEATED'})).toBeVisible({timeout:45000});
+  expect(await feedbackHistory.evaluate(messages=>messages.has('Critical counter'))).toBe(true);
   await expect(page.getByText('LEVEL UP',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:/Iron Pulse/}).click();
   await expect(page.locator('#level')).toHaveText('Level 2');

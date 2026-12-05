@@ -5,6 +5,7 @@ playwright-report/
 tmp/
 output/playwright/*
 !output/playwright/arena.png
+!output/playwright/parry.png
 !output/playwright/menu.png
 !output/playwright/research.png
-!output/playwright/duel.gif
+!output/playwright/duel.webm

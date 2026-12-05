@@ -1,5 +1,7 @@
 """Render the SOULS BOSS user guide from gameplay media and the cached benchmark."""
+from io import BytesIO
 from pathlib import Path
+from PIL import Image
 import json
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
@@ -74,7 +76,11 @@ text(LEFT, 675, "THE HOLLOW SOVEREIGN", 10, "Helvetica-Bold", GOLD)
 text(LEFT - 4, 596, "SOULS BOSS", 76, "Times-Roman")
 text(LEFT, 560, "Every victory makes you stronger.", 19, "Times-Italic", GOLD)
 text(LEFT, 536, "Every battle teaches your enemy.", 19, "Times-Italic", GOLD)
-image = ImageReader(str(ROOT / "output/playwright/arena.png"))
+photograph = BytesIO()
+with Image.open(ROOT / "output/playwright/arena.png") as source:
+    source.convert("RGB").save(photograph, format="JPEG", quality=92, optimize=True)
+photograph.seek(0)
+image = ImageReader(photograph)
 iw, ih = image.getSize()
 view_width = RIGHT - LEFT
 view_height = view_width * ih / iw
@@ -93,7 +99,7 @@ y = section(567, "Controls")
 keys = [
     ("A / D", "Move"), ("Space", "Jump and double jump"),
     ("J / Left mouse", "Light attack and three-hit combo"), ("K", "Heavy attack"),
-    ("Left Shift", "Directional dash"), ("L / Right mouse", "Hold to block. Tap before impact to parry."),
+    ("Left Shift", "Directional dash"), ("L / Right mouse", "Hold to block. Tap just before impact to parry."),
     ("Q", "Heal when injured"), ("Escape / ? / R", "Pause / show controls / retry after defeat"),
 ]
 for key, action in keys:
@@ -102,17 +108,17 @@ for key, action in keys:
     line(LEFT, y - 7, RIGHT)
     y -= 24
 
-y = section(326, "Modes and progression")
-y = block(LEFT, y, "Adaptive learns tactics from combat. Classic uses a fixed repertoire. AI vs AI lets you pick a simulated player style, the boss policy, and a seed. The Research Lab displays benchmark results and local human duels.")
-y = block(LEFT, y - 7, "After a win, choose an upgrade and advance with restored health, stamina, and healing charges. Retry resets the current bout. Your highest level and learned weights are saved in the browser.")
+y = section(326, "Parry and posture")
+y = block(LEFT, y, "A perfect parry prevents the hit, deals 14 boss HP damage, and builds 38 posture. When posture breaks, attack at close range for one critical counter. Evade orange warnings and jump ground waves.")
+y = block(LEFT, y - 7, "Hold Space for a higher jump. Tap again in the air to double jump. After a win, choose an upgrade and advance with restored health, stamina, and healing charges.")
 y = section(175, "Local installation")
-block(LEFT, y, "Install Node.js 22 or later, clone the repository, and run npm start in the project folder (npm.cmd start on Windows PowerShell). Open http://127.0.0.1:4173 in a desktop browser.")
+block(LEFT, y, "Download the offline ZIP from GitHub, extract all files, and open PLAY.html in a desktop browser. From a source checkout, run npm start with Node.js 22 or newer.")
 link(LEFT, 88, "OPEN GITHUB REPOSITORY", REPO, 9.5)
 pdf.showPage()
 
 chrome(3, "RESEARCH")
 text(LEFT, 671, "A boss that learns", 47, "Times-Roman")
-y = block(LEFT, 637, "A contextual epsilon-greedy bandit selects from five legal tactics. It scores each tactic using observed attacks, dodges, jumps, guards, movement, distance, reaction timing, and healing. It explores on 16 percent of decisions.")
+y = block(LEFT, 637, "A contextual epsilon-greedy bandit selects from five legal tactics. It scores each tactic using observed attacks, dodges, jumps, guards, movement, distance, reaction timing, and healing. Six new inputs capture guard use, parry attempts and results, and counters. It explores on 16 percent of decisions.")
 y = block(LEFT, y - 10, "After a tactic, the model updates its weights using a reward from actual damage dealt minus 0.72 times damage received, with a small penalty on whiffs. The reward is bounded to [-1, 1]. Settings can reset the local model.")
 
 text(LEFT, 490, "Seeded benchmark", 25, "Times-Roman")
@@ -133,7 +139,9 @@ for i, policy in enumerate(("fixed", "random", "adaptive")):
     line(LEFT, y - 9, RIGHT)
 adaptive = DATA["results"]["adaptive"]
 switch = adaptive["styles"]["switching"]
-block(LEFT, 285, f"The adaptive boss made {adaptive['all']['updates']:,} updates and won most often overall. Against the switching opponent, it won {switch['bossWins']}/{switch['n']}, behind fixed (94/96) and random (91/96). All bouts resolved before the time limit.")
+fixed_switch = DATA["results"]["fixed"]["styles"]["switching"]["bossWins"]
+random_switch = DATA["results"]["random"]["styles"]["switching"]["bossWins"]
+block(LEFT, 285, f"The adaptive boss made {adaptive['all']['updates']:,} updates and won most often overall. Against the switching opponent, it won {switch['bossWins']}/{switch['n']}, compared with fixed ({fixed_switch}/96) and random ({random_switch}/96). All bouts resolved before the time limit.")
 text(LEFT, 211, "Interpreting the measurements", 22, "Times-Roman")
 block(LEFT, 187, "The benchmark ranks these policies against scripted agents in one arena. It does not establish how human players will fare. In the Research Lab, compare the reward curve and sample counts after a style switch. The local view only includes completed human fights on this device.")
 link(LEFT, 102, "REPRODUCE THE EXPERIMENT", REPO + "/blob/main/docs/RESEARCH.md", 9.5)

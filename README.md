@@ -2,7 +2,7 @@
 
 **Every victory makes you stronger. Every battle teaches your enemy.**
 
-### [▶ PLAY NOW](https://ahmed-aljaradi.github.io/souls-boss/) · [Download and Play](https://github.com/Ahmed-Aljaradi/souls-boss/releases/download/v1.0.1/SOULS-BOSS.zip?download=1) · [PDF User Guide](https://ahmed-aljaradi.github.io/souls-boss/output/pdf/souls-boss-user-guide.pdf)
+### [▶ PLAY NOW](https://ahmed-aljaradi.github.io/souls-boss/) · [Download and Play](https://github.com/Ahmed-Aljaradi/souls-boss/releases/download/v1.1.0/SOULS-BOSS.zip?download=1) · [PDF User Guide](https://ahmed-aljaradi.github.io/souls-boss/output/pdf/souls-boss-user-guide.pdf)
 
 If GitHub Pages is unreachable, download the ZIP, extract it, and open **PLAY.html** in a desktop browser. The downloaded game runs offline without an install, server, or GitHub account.
 
@@ -10,7 +10,7 @@ A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sov
 
 ![Live duel in the ruined cathedral with the Wanderer and the Hollow Sovereign](output/playwright/arena.png)
 
-[Title screen](output/playwright/menu.png) · [Gameplay GIF](output/playwright/duel.gif) · [Research Lab](output/playwright/research.png) · [Research methodology and limitations](docs/RESEARCH.md)
+[Title screen](output/playwright/menu.png) · [Perfect parry](output/playwright/parry.png) · [Gameplay recording](output/playwright/duel.webm) · [Research Lab](output/playwright/research.png) · [Research methodology and limitations](docs/RESEARCH.md)
 
 ## Play
 
@@ -22,15 +22,16 @@ A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sov
 | Action | Input |
 | --- | --- |
 | Move | A / D |
-| Jump and double jump | Space |
+| Jump and double jump | Space. Hold to rise higher. |
 | Light attack and three-hit combo | J / left mouse |
 | Heavy attack | K |
 | Directional dodge | Left Shift |
-| Block or parry | Hold L / right mouse. Start the guard just before impact to parry |
+| Block or perfect parry | Hold L / right mouse to block. Tap within about 120 ms of impact to parry. |
+| Critical counter | Use light or heavy attack at close range while the boss’s posture is broken. |
 | Heal | Q |
 | Pause / controls / retry | Escape / ? / R after defeat |
 
-Read the wind-up, evade the hit, and punish recovery. Dash invulnerability is brief. Jump ground waves. After a victory, choose an upgrade and enter the next level with restored resources. Your personal best is the highest boss level you reached in human play. Retry restores the current bout and keeps its upgrades.
+Read the wind-up, evade the hit, and punish recovery. Dash invulnerability is brief. Orange warning lines indicate attacks or waves that cannot be parried. Jump ground waves and dash clear of dark-energy attacks. A perfect parry deals 14 boss HP and 38 posture damage. At full posture, the boss staggers for a critical counter. After a victory, choose an upgrade and enter the next level with restored resources. Your personal best is the highest boss level you reached in human play. Retry restores the current bout and keeps its upgrades.
 
 ## Run on Windows or locally
 
@@ -60,11 +61,11 @@ Each policy faced five scripted styles at level 2 over 12 seeds and eight ordere
 
 | Boss policy | Boss wins | Player wins | Boss win rate | Boss damage per fight | Player damage per fight | Mean duration |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Fixed | 439 / 480 | 41 / 480 | 91.5% | 227.0 HP | 265.1 HP | 17.4 s |
-| Random | 422 / 480 | 58 / 480 | 87.9% | 222.9 HP | 269.8 HP | 17.7 s |
-| Adaptive | 449 / 480 | 31 / 480 | 93.5% | 219.3 HP | 256.8 HP | 17.0 s |
+| Fixed | 97 / 480 | 383 / 480 | 20.2% | 178.6 HP | 332.8 HP | 15.5 s |
+| Random | 122 / 480 | 358 / 480 | 25.4% | 174.6 HP | 325.8 HP | 15.5 s |
+| Adaptive | 176 / 480 | 304 / 480 | 36.7% | 173.0 HP | 309.9 HP | 15.1 s |
 
-There were zero timeouts. Adaptive made **4,450 online updates** and led in aggregate win rate, while losing the comparison against the switching opponent (86/96 versus fixed 94/96 and random 91/96). The results describe the scripted agents and current reward. See the [cached summary](assets/benchmark.json) and [raw decision logs](docs/benchmark-decisions.jsonl.gz).
+There were zero timeouts. Adaptive made **3,597 online updates** and won 54/96 against the switching opponent, versus 30/96 for fixed and 36/96 for random. The benchmark was rerun after the combat overhaul. Differences from the previous release include changes to both combat mechanics and agent behavior. See the [cached summary](assets/benchmark.json) and [raw decision logs](docs/benchmark-decisions.jsonl.gz).
 
 ## Architecture
 
@@ -72,7 +73,7 @@ There were zero timeouts. Adaptive made **4,450 online updates** and led in aggr
 flowchart LR
     I["Human input or scripted duelist"] --> G["Shared 60 Hz combat rules"]
     G --> O["Observable combat events"]
-    O --> C["12 context features"]
+    O --> C["18 context features"]
     C --> P["Fixed, random or online epsilon-greedy policy"]
     P --> T["Legal tactic and attack wind-up"]
     T --> G
@@ -87,4 +88,4 @@ flowchart LR
 
 ## License and attribution
 
-Copyright 2026 Ahmed Aljaradi. Original code is released under the [MIT License](LICENSE). The crest, cathedral, characters, screenshots, and synthesized audio were created for SOULS BOSS. The browser uses system serif and sans-serif fonts. The PDF uses standard PDF fonts. Playwright is a development dependency under Apache 2.0. No external game art, audio, or runtime asset service is used.
+Copyright 2026 Ahmed Aljaradi. Original code is released under the [MIT License](LICENSE). The crest and synthesized audio were created for SOULS BOSS. The cathedral and original character sheets were produced using ImageGen, then registered and packed into the game’s pose atlases. [Art assets and animation workflow](docs/ART.md). The browser uses system serif and sans-serif fonts. The PDF uses standard PDF fonts. Playwright is a development dependency under Apache 2.0. No external game art, audio, or runtime asset service is used.

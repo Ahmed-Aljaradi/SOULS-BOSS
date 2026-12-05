@@ -81,6 +81,12 @@ export class Sound {
       this.breath(4640,.21,.27);
       for (const f of [431,767,1179]) this.tone(f,f*.917,.34,.12,'triangle');
     }
+    if (type === 'postureBreak' || type === 'critical') {
+      this.breath(2400,.28,.35);
+      this.tone(145,62,.39,.25,'triangle');
+      this.tone(870,551,.42,.20,'triangle');
+    }
+    if (type === 'phase') this.tone(63,108,.62,.20,'triangle');
     if (type === 'dash') this.breath(1380,.17,.25);
     if (type === 'jump' || type === 'doubleJump') this.tone(115,192,.13,.08,'triangle');
     if (type === 'land') this.breath(340,.13,.24,'lowpass');

@@ -63,6 +63,9 @@ kbd{font:600 10px var(--body);padding:2px 6px;min-width:20px;text-align:center;b
 .boss-hud{position:absolute;bottom:4.5%;left:24%;right:24%}
 .boss-hud-title{padding-bottom:7px;font:clamp(13px,2vw,20px) var(--display);letter-spacing:.03em}
 .boss-health{height:10px}.boss-health i{background:linear-gradient(90deg,#862a43,#ba5e71)}
+.posture-line{display:flex;align-items:center;gap:10px;margin-top:6px;color:#e5d0ad;text-transform:uppercase;letter-spacing:.15em;font-size:8px}
+.posture{height:5px;flex:1}.posture i{background:linear-gradient(90deg,#936034,#f2d18a)}.posture[data-broken=true] i{background:#fff0bc}
+#attack-notice[data-danger=true]{color:#ffd191}
 #attack-notice{height:14px;margin:8px 0 0;text-transform:uppercase;letter-spacing:.15em;font-size:9px;color:#e7afb6;text-align:right}
 .overlay{position:absolute;z-index:4;inset:0;display:grid;place-items:center;padding:16px;background:#090a12c5;backdrop-filter:blur(3px)}
 .panel{max-height:100%;overflow:auto;color:var(--paper);text-align:center;padding:29px clamp(20px,5vw,57px);width:min(100%,670px);border:1px solid #ae9a7a65;background:radial-gradient(ellipse at 50% 0%,#25202b,#11121c 69%);box-shadow:0 15px 75px #000b}

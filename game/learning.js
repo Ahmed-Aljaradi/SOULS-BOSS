@@ -1,5 +1,5 @@
 export const strategies = ['Pressure', 'Intercept', 'Feint', 'Skybreaker', 'Siege'];
-export const features = ['bias', 'attacks', 'dodges', 'jumps', 'blocks', 'distance', 'reversals', 'reaction', 'heals', 'initiative', 'airborne', 'healing'];
+export const features = ['bias', 'attacks', 'dodges', 'jumps', 'blocks', 'distance', 'reversals', 'reaction', 'heals', 'initiative', 'airborne', 'healing', 'parries', 'parryRate', 'blocked', 'guardTime', 'missedParries', 'counters'];
 const size = features.length;
 const dot = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
 export const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -17,8 +17,8 @@ export class Bandit {
     this.updates = Number.isSafeInteger(save?.updates) ? Math.max(0, save.updates) : 0;
     this.weights = strategies.map((_, i) => {
       const row = save?.weights?.[i];
-      return Array.isArray(row) && row.length === size && row.every(Number.isFinite)
-        ? row.map(v => clamp(v, -3, 3)) : Array(size).fill(0);
+      const compatible = Array.isArray(row) && (row.length === size || row.length === 12) && row.every(Number.isFinite);
+      return Array.from({length:size}, (_, j) => compatible ? clamp(row[j] ?? 0, -3, 3) : 0);
     });
   }
 
@@ -68,6 +68,8 @@ export class Observations {
       clamp((sum('distance') + distance) / (count('distance') + 1) / 450, 0, 1),
       rate('reverse', 10), count('reaction') ? rate('reaction', count('reaction')) : 0.5,
       rate('heal', 2), clamp((sum('advance') + 3) / 6, 0, 1),
-      Number(player.y > 28), Number(player.action?.type === 'heal')];
+      Number(player.y > 28), Number(player.action?.type === 'heal'),
+      rate('parryAttempt', 5), rate('parrySuccess', Math.max(1,count('parryAttempt'))),
+      rate('blocked', 5), rate('heldBlock', 28), rate('parryFail', 5), rate('counter', 4)];
   }
 }

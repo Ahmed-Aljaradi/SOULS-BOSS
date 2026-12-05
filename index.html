@@ -27,7 +27,7 @@
           <p class="eyebrow"><span></span> The Hollow Sovereign</p>
           <h1>SOULS<span>BOSS</span></h1>
           <p class="tagline">Every victory makes you stronger.<br>Every battle teaches your enemy.</p>
-          <button class="primary embark" id="start" data-action="start"><span>Start Game</span><span aria-hidden="true">↗</span></button>
+          <button class="primary embark" id="start" data-action="start" disabled><span>Start Game</span><span aria-hidden="true">↗</span></button>
           <div class="mode-buttons" aria-label="Game mode">
             <button data-mode="adaptive" aria-pressed="true">Adaptive Mode</button>
             <button data-mode="fixed" aria-pressed="false">Classic Mode</button>
@@ -51,6 +51,7 @@
         <div class="boss-hud">
           <div class="boss-hud-title"><span>The Hollow Sovereign</span><small id="phase"></small></div>
           <div class="bar boss-health" id="boss-health" role="progressbar" aria-label="Boss health"><i></i></div>
+          <div class="posture-line"><span>Posture</span><div class="bar posture" id="boss-posture" role="progressbar" aria-label="Boss posture"><i></i></div></div>
           <p id="attack-notice"></p>
         </div>
       </div>

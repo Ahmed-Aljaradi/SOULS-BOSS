@@ -1,4 +1,4 @@
-import { Fight, LIMIT, STEP } from './combat.js';
+import { COMBAT_VERSION, Fight, LIMIT, STEP } from './combat.js';
 import { Bandit, rng, strategies } from './learning.js';
 
 export const presets = ['aggressive', 'defensive', 'evasive', 'balanced', 'switching'];
@@ -57,12 +57,16 @@ export class Duelist {
         input.move = d < 142 && b.x > 215 && b.x < 1225 ? toward : -toward;
         input.dash = true;
       }
-      if (kind === 'jump') input.jump = true;
+      if (kind === 'jump') input.jump = input.jumpHeld = true;
       this.next = time + .12;
       return input;
     }
     if (Math.abs(fight.projectiles[0]?.x - p.x) < 105 && style !== 'aggressive' && !p.action && !p.y && !p.stun) input.jump = true;
-    if (time < this.next || p.action || p.stun || input.block) return input;
+    if (time < this.next || p.action || p.stun || (input.block && !p.counter)) return input;
+    if (b.broken > .22 && !b.criticalUsed && d < 147 && p.facing === toward) {
+      input.light = true;
+      return input;
+    }
     if (p.charges && p.hp < p.maxHp * trait.heal &&
         (b.stun > .55 || (a && a.t >= a.wind+a.spec.live && (d > 150 || a.spec.recover >= .75)))) {
       input.heal = true;
@@ -121,7 +125,7 @@ export function summarize(rows) {
 
 export function fightRecord(fight, style) {
   return {
-    style, level: fight.level, policy: fight.policy, status: fight.status, duration: fight.time,
+    style, combatVersion:COMBAT_VERSION, level: fight.level, policy: fight.policy, status: fight.status, duration: fight.time,
     bossDamage: fight.boss.damageDealt, playerDamage: fight.player.damageDealt, log: fight.log
   };
 }

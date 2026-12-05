@@ -1,398 +1,386 @@
-import { FLOOR, WIDTH, HEIGHT, moves } from './combat.js';
+import { activeBossCut, FLOOR, HEIGHT, WIDTH, moves } from './combat.js';
 import { clamp, rng } from './learning.js';
+import { poseSheets } from './poses.js';
 
 const TAU = Math.PI * 2;
-const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-const path = (ctx, d, fill, stroke, width = 1) => {
-  const shape = typeof d === 'string' ? new Path2D(d) : d;
-  if (fill) { ctx.fillStyle = fill; ctx.fill(shape); }
-  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(shape); }
-};
-const rect = (ctx, x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
-const line = (ctx, points, color, width = 1) => {
+const mix = (a, b, t) => a + (b - a) * t;
+const canvas = (width, height) => Object.assign(document.createElement('canvas'), {width, height});
+const ink = (ctx, x, y, w, h, color) => { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); };
+const image = source => Object.assign(new Image(), {src:source});
+
+function halo(width,height,color) {
+  const bitmap = canvas(width,height);
+  const ctx = bitmap.getContext('2d');
+  ctx.scale(1,height/width);
+  const radius = width/2;
+  const g = ctx.createRadialGradient(radius,radius,0,radius,radius,radius);
+  g.addColorStop(0,color);
+  g.addColorStop(.42,color);
+  g.addColorStop(1,'transparent');
+  ink(ctx,0,0,width,width,g);
+  return bitmap;
+}
+
+function vignette() {
+  const layer = canvas(WIDTH,HEIGHT);
+  const ctx = layer.getContext('2d');
+  const shade = ctx.createRadialGradient(765,455,340,765,455,835);
+  shade.addColorStop(0,'#08091200');
+  shade.addColorStop(.74,'#08091212');
+  shade.addColorStop(1,'#02030cba');
+  ink(ctx,0,0,WIDTH,HEIGHT,shade);
+  const floorFade = ctx.createLinearGradient(0,730,0,HEIGHT);
+  floorFade.addColorStop(0,'transparent');
+  floorFade.addColorStop(1,'#0b0712bb');
+  ink(ctx,0,730,WIDTH,170,floorFade);
+  return layer;
+}
+
+function stroke(ctx,points,color,weight) {
   ctx.beginPath();
   ctx.moveTo(...points[0]);
-  for (const p of points.slice(1)) ctx.lineTo(...p);
-  ctx.lineWidth = width;
-  ctx.strokeStyle = color;
+  for (let i=1;i<points.length;i++) ctx.lineTo(...points[i]);
+  ctx.strokeStyle=color;
+  ctx.lineWidth=weight;
   ctx.stroke();
-};
-function gradient(ctx, y, bottom, stops) {
-  const g = ctx.createLinearGradient(0, y, 0, bottom);
-  for (const [t, color] of stops) g.addColorStop(t, color);
-  return g;
-}
-function glow(ctx, x, y, radius, color, vertical = 1) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(1, vertical);
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-  g.addColorStop(0, color);
-  g.addColorStop(1, 'transparent');
-  rect(ctx, -radius, -radius, radius * 2, radius * 2, g);
-  ctx.restore();
-}
-function arch(x, top, w, base) {
-  return `M${x-w/2} ${base} V${top+w*.72} Q${x-w/2} ${top+w*.37} ${x} ${top} Q${x+w/2} ${top+w*.37} ${x+w/2} ${top+w*.72} V${base}`;
-}
-function stone(ctx, x, top, w, base, random, deep) {
-  const g = ctx.createLinearGradient(x-w/2, 0, x+w/2, 0);
-  g.addColorStop(0, deep ? '#10101a' : '#1a1c25');
-  g.addColorStop(.22, deep ? '#242432' : '#313543');
-  g.addColorStop(.33, deep ? '#10121d' : '#1b1c27');
-  g.addColorStop(.64, deep ? '#191c2a' : '#30323e');
-  g.addColorStop(1, '#101017');
-  path(ctx, `M${x-w/2} ${top} l${w*.22} 12 ${w*.19} -9 ${w*.24} 15 ${w*.35} -12 V${base} h-${w}Z`, g);
-  for (let y = top + 29; y < base - 18; y += 30 + random() * 38) {
-    line(ctx, [[x-w/2, y], [x-3, y+4], [x+w/2, y-1]], '#101018', 2);
-    line(ctx, [[x-w*.43, y+3], [x-w*.18, y+6]], '#b8a69424');
-  }
-  for (const corner of [base-14, base-30, base-42]) {
-    rect(ctx, x-w*.62, corner, w*1.24, 10, g);
-    line(ctx, [[x-w*.62, corner], [x+w*.62, corner]], '#aaa1a225');
-  }
 }
 
-function makeBackdrop() {
-  const sky = canvas(WIDTH, HEIGHT);
-  const ctx = sky.getContext('2d');
-  const random = rng(15623);
-  rect(ctx, 0, 0, WIDTH, HEIGHT, gradient(ctx, 0, 760, [[0,'#0c0d17'],[.48,'#212431'],[.78,'#343846'],[1,'#161721']]));
-  glow(ctx, 858, 364, 530, '#66677876', .78);
-  glow(ctx, 1020, 586, 550, '#a4928350', .32);
-  for (const [x, top, w] of [[151,174,195],[355,108,194],[572,91,197],[820,52,295],[1079,109,195],[1304,151,207]]) {
-    const outline = arch(x, top, w, 670);
-    path(ctx, outline, '#151724', '#272a39', 23);
-    path(ctx, outline, null, '#0c0e17', 8);
-    const slit = arch(x, top+24, w*.68, 611);
-    const pane = gradient(ctx, top+26, 653, [[0,'#817882'],[.18,'#676576'],[.62,'#464858'],[1,'#282b39']]);
-    path(ctx, slit, pane, '#9d8f8e26', 3);
-    ctx.save();
-    ctx.clip(new Path2D(slit));
-    for(let i=0;i<70;i++){
-      const px=x+(random()-.5)*w*.72, py=top+20+random()*(590-top);
-      glow(ctx,px,py,8+random()*31,i%3 ? '#c1a4a71b' : '#080a1b24',.53);
-    }
-    ctx.restore();
-    for (const offset of [-.21, 0, .21]) {
-      path(ctx, arch(x + w*offset, top+ w*.42, w*.185, 616), '#80909c29', '#262738', 5);
-    }
-    const radius = w*.102;
-    const y = top+w*.395;
-    for (let k = 0; k < 8; k++) {
-      const angle = k*TAU/8;
-      const petal = new Path2D();
-      petal.ellipse(x+Math.cos(angle)*radius*.65, y+Math.sin(angle)*radius*.65, radius*.59, radius*.25, angle, 0, TAU);
-      path(ctx, petal, '#a69b982b', '#383747', 2);
-    }
-    for (let i = 0; i < 9; i++) {
-      const yy = top+w*.64+i*36;
-      line(ctx, [[x-w*.31,yy], [x+w*.31,yy]], '#22233388', 2);
-      line(ctx, [[x-w*.29,yy+2], [x+w*.28,yy+2]], '#af9b9541');
-    }
+const select = (frames, progress) => frames[Math.min(frames.length-1,Math.floor(clamp(progress,0,1)*frames.length))];
+const idle = (time, frames) => frames[Math.round((1-Math.cos(time*2.5))*(frames.length-1)/2)];
+const playerRun = [16,17,18,19,20,21,22,23];
+const bossWalk = [16,17,18,19,20,21,22,23];
+
+function playerFrame(e,time,stride,ending) {
+  if (ending?.kind==='defeat') return select([14,29,7,15],ending.elapsed/.64);
+  if (ending?.kind==='victory') return select([12,13,27],ending.elapsed/.46);
+  if (e.hit && e.stun > .09) return select([14,29],1-e.hit/.145);
+  if (e.parryPose) return e.parryPose > .18 ? 13 : 12;
+  if (e.parry || e.block) return 12;
+  const a=e.action;
+  if (a?.type==='dash') return select([8,4,7],a.t/.225);
+  if (a?.type==='heal') return select([0,24,26,25,24],a.t/.9);
+  if (a?.spec) {
+    const t=a.t-a.spec.wind;
+    const strong=a.type!=='light';
+    if (t<0) return select(strong ? [12,9,30] : e.combo===1 ? [11,13,9] : [24,9],a.t/a.spec.wind);
+    if (t<a.spec.live) return strong ? 31 : 10;
+    if (strong) return select([31,11,12,24],(t-a.spec.live)/.23);
+    return select(e.combo===2 ? [11,7,24] : [11,24],(t-a.spec.live)/.18);
   }
-  for (const [x, top, w] of [[39,-73,87],[245,-15,48],[464,-47,47],[683,-32,52],[970,-87,49],[1193,-27,58],[1410,-46,73]]) {
-    stone(ctx, x, top, w, 669, random, true);
+  if (!e.grounded) {
+    if (e.jumps===2 && e.rising > .09) return 5;
+    return e.vy>65 ? 4 : e.vy>-45 ? 5 : 6;
   }
-  for (let i=0; i<90; i++) {
-    const x=random()*WIDTH, y=510+random()*164, w=8+random()*80, h=3+random()*22;
-    path(ctx, `M${x} ${y} l${w*.28} ${-h*.7} ${w*.24} ${h*.22} ${w*.48} ${h*.78}Z`, i%2 ? '#16182372' : '#282b3742');
-  }
-  for (const [x, y, scale] of [[205,666,.87],[432,649,.56],[1059,663,.82],[1230,676,1.02]]) {
-    ctx.save();
-    ctx.translate(x,y);
-    ctx.scale(scale,scale);
-    path(ctx, 'M-54 0 l11 -29 h87 L54 0Z M-32 -29 l9 -39 10 -46 -6 -34 10 -19 19 1 9 17 -5 13 17 19 13 75Z',
-      '#24242e', '#57505a80', 2);
-    path(ctx, 'M-18 -40 l13 -76 12 14 12 63 M-17 -111 l-9 34 35 -14 32 -34 M-8 -156 l14 -4 6 11 -5 9 -12 -4Z', '#52505e', '#12141c', 2);
-    path(ctx, 'M-47 -25 h92 M-42 -18 h82 M-34 -10 h67', null, '#80706a3b', 2);
-    ctx.restore();
-  }
-  const veil = gradient(ctx, 548, 703, [[0,'transparent'],[.46,'#70728042'],[.76,'#6764744c'],[1,'transparent']]);
-  rect(ctx,0,548,WIDTH,155,veil);
-  const near = canvas(WIDTH, HEIGHT);
-  const fg = near.getContext('2d');
-  for (const [x, top, w, base] of [[36,-95,147,712],[151,-63,57,673],[1331,-71,72,694],[1434,-95,123,731],[270,524,47,692],[1171,569,61,685]]) {
-    stone(fg,x,top,w,base,random,false);
-  }
-  for(let i=0;i<155;i++){
-    const x=random()*WIDTH, y=670+random()*41, w=6+random()*63, h=4+random()*24;
-    path(fg,`M${x} ${y} l${w*.21} ${-h} ${w*.29} ${h*.36} ${w*.5} ${h*.64}Z`,
-      ['#1e202b','#2e2c35','#171821','#36313a'][i%4], '#8d7d781a');
-  }
-  rect(fg,0,FLOOR,WIDTH,HEIGHT-FLOOR,gradient(fg,FLOOR,HEIGHT,[[0,'#34313a'],[.17,'#25242e'],[.59,'#171821'],[1,'#0b0d16']]));
-  for (let i=0;i<20;i++) {
-    const x=i*82-65;
-    line(fg,[[800+(x-800)*.66,FLOOR],[x,HEIGHT]],'#0b0e1788',2);
-  }
-  for(const y of [709,720,742,772,823,892]) line(fg,[[0,y],[WIDTH,y]],'#090b147b',2);
-  for(let i=0;i<400;i++){
-    const x=random()*WIDTH, y=FLOOR+random()*155, w=2+random()*33, h=random()*7;
-    line(fg,[[x,y],[x+w*.63,y-h],[x+w,y-h*.27]],i%3 ? '#a8978a19' : '#04060d43');
-  }
-  for(let i=0;i<1250;i++){
-    const x=random()*WIDTH, y=FLOOR+random()*172;
-    rect(fg,x,y,1+random()*3,1,i%2 ? '#e0b69a11' : '#07071135');
-  }
-  line(fg, [[0,FLOOR+1],[WIDTH,FLOOR+1]],'#b1a1974e',2);
-  line(fg, [[0,FLOOR+8],[WIDTH,FLOOR+8]],'#090c14',2);
-  return { sky, near };
+  if (e.landed>.06) return 7;
+  if (e.turning>.05) return 28;
+  if (Math.abs(e.vx)>25) return playerRun[Math.floor(stride/19)%playerRun.length];
+  return idle(time,[0,24,25]);
 }
 
-const candles = [[112,690,1.15],[129,696,.74],[170,698,1],[391,698,.6],[408,697,.85],[420,700,.53],[998,695,.6],[1017,700,.8],[1239,697,.8],[1265,695,1.1],[1282,698,.66],[1361,697,1.1]];
-function candle(ctx, x, y, scale, time) {
-  const flicker = (Math.sin(time*8.7+x)+Math.sin(time*17+x*.027))*.9;
-  const top = y-18*scale;
-  glow(ctx, x,top-6,34*scale,'#f5a85538');
-  rect(ctx,x-2.5*scale,top,5*scale,18*scale,'#a78d72');
-  rect(ctx,x-2.6*scale,top+3,1.4*scale,14*scale,'#e2c1a1');
-  path(ctx,`M${x} ${top-1} q-4 -3 ${flicker} -10 q5 6 ${-flicker} 10Z`,'#fbc27c');
-  path(ctx,`M${x} ${top-2} q-2 -1 0 -5 q2 3 0 5Z`,'#fff2b2');
+function bossFrame(e,time,stride,ending) {
+  if (ending?.kind==='victory') return select([13,30,14,15,31],ending.elapsed/.86);
+  if (e.broken) return e.broken > 1.13 ? 13 : 14;
+  if (e.phaseTime) return select([13,30,28,29,24],1-e.phaseTime/.58);
+  if (e.stun) return 13;
+  const a=e.action;
+  if (!a && e.hit) return 13;
+  if (!a) return e.move ? bossWalk[Math.floor(stride/14)%bossWalk.length] : idle(time,[0,24,25]);
+  const t=a.t-a.wind;
+  const wind=a.t/a.wind;
+  if (a.spec.guard) return select([0,12,12,12,24],a.t/(a.wind+a.spec.live+.22));
+  if (a.spec.pose==='slam') {
+    if (t<0) return select([11,7,10,10],wind);
+    return select([8,11,6,24],t/.55);
+  }
+  if (a.spec.pose==='abyss' || a.spec.pose==='overhead') {
+    if (t<0) return select([24,4,7,28],wind);
+    return select([8,11,6,24],t/.52);
+  }
+  if (a.spec.pose==='thrust') {
+    if (t<0) return select([24,12,26],wind);
+    return select([9,27,6,24],t/.48);
+  }
+  if (t<0) return select([24,4,4,7],wind);
+  if (activeBossCut(a)>=0) return 5;
+  if (a.spec.cuts.some(cut=>cut>t)) return (t+.1)% .34 < .17 ? 6 : 4;
+  return select([6,11,24],(t-a.spec.cuts.at(-1))/.56);
 }
 
-function arm(ctx, x, y, angle, boss, accent) {
-  ctx.save();
-  ctx.translate(x,y);
-  ctx.rotate(angle);
-  path(ctx,'M-10 -5 Q1 -13 14 -9 L36 -5 45 -1 43 7 29 11 5 9 -7 7Z', boss ? '#3c343b' : '#35414c','#10121b',2);
-  path(ctx,'M5 -9 L27 -5 36 -2 34 6 13 5 9 1Z',boss ? '#77707a' : '#7f92a1',accent,.7);
-  path(ctx,'M30 -6 L44 -5 48 2 43 10 34 8Z',boss ? '#403442' : '#3e4d59','#1a1b24',1.2);
-  ctx.translate(44,2);
-  ctx.rotate(boss ? -.17 : -.13);
-  const long = boss ? 102 : 85;
-  path(ctx,`M-16 -2 H-3 V2 H-16Z M-5 -12 5 -8 4 -5 ${long-18} -5 ${long} 0 ${long-18} 5 4 5 5 8 -5 12 -2 2 -2 -2Z`,
-    boss ? '#ba9b86' : '#b8d5e1',boss ? '#34282b' : '#344c62',1.5);
-  path(ctx,`M4 -4 H${long-18} L${long} 0 ${long-18} 1 H5Z`,boss ? '#655460' : '#719db4');
-  line(ctx,[[7,3],[long-18,3],[long-2,0]],boss ? '#ffb19b' : '#d9f5fc',1);
-  ctx.restore();
-}
-
-function figure(ctx, entity, time, boss, ending) {
-  const a = entity.action;
-  const type = a?.type;
-  const spec = a?.spec;
-  const dead = ending && (boss ? ending.kind === 'victory' : ending.kind === 'defeat');
-  const winning = ending?.kind === 'victory' && !boss;
-  const anim = ending?.elapsed || 0;
-  const running = boss ? entity.move : Math.abs(entity.vx || 0) > 55;
-  const swing = Math.sin(time*(boss ? 9 : 13));
-  const airborne = entity.y > 4;
-  const bob = running ? Math.abs(swing)*4 : Math.sin(time*3.2)*1.5;
-  const crouch = (entity.landed ? 6 : 0) + (type === 'dash' ? 18 : 0) + (entity.stun ? 5 : 0);
-  const death = dead ? clamp((anim-.24)/.85,0,1) : 0;
-  const scale = boss ? 1.72 : .91;
-  const front = boss ? '#71656f' : '#82909a';
-  const edge = boss ? '#cba48e' : '#a6c0cc';
-  const cloth = boss ? '#38212e' : '#222b3a';
-  const x = entity.x;
-  const ground = FLOOR;
-  glow(ctx,x,ground-1,boss ? 75 : 43,'#00000085',.15);
-  if (boss) {
-    const aura = entity.phase === 2 ? '#cb435b39' : '#9c3c4b27';
-    glow(ctx,x,ground-85-entity.y,141,aura,.83);
-    for(let i=0;i<9;i++){
-      const phase = (time*.20+i*.137)%1;
-      const xx=x+Math.cos(i*7.1+time*.5)*(38+phase*40);
-      const yy=ground-18-entity.y-phase*155;
-      rect(ctx,xx,yy,2+phase,3,entity.phase === 2 ? '#e8686e78' : '#a6536556');
-    }
-  }
-  if (type === 'dash') {
-    for (let i=3;i>0;i--) {
-      const ghost = x - entity.facing*(i*26+6);
-      glow(ctx,ghost,ground-45-entity.y,43,'#90cae72a',1.25);
-      path(ctx,`M${ghost-40} ${ground-19-entity.y} q17 -12 30 -25 l28 -10 -13 18Z`,'#9fc8d91c');
-    }
-  }
-  ctx.save();
-  ctx.translate(x, ground - entity.y);
-  ctx.scale(entity.facing*scale,scale);
-  ctx.rotate(-death*1.14);
-  ctx.globalAlpha = 1-death*.39;
-  const lift = -bob+crouch+death*14;
-  const stride = airborne ? 9 : running ? swing*19 : 2;
-  const mantle = Math.sin(time*5.1)*5 + Math.abs(entity.vx || 0)*.054 + (boss && running ? 15 : 0);
-  path(ctx,`M-5 ${-103+lift} Q-34 ${-112+lift} ${-41-mantle*.48} -68 Q${-52-mantle} -26 ${-67-mantle} -5 L${-49-mantle} -13 ${-55-mantle} 0 ${-27-mantle} -12 -29 -4 -12 -20 7 -71Z`,cloth,boss ? '#7d484f' : '#465164',1.1);
-  path(ctx,`M-17 ${-101+lift} Q-30 -74 ${-35-mantle} -22 L${-48-mantle} -12 Q-31 -57 -24 -91Z`,boss ? '#68344270' : '#43536e90');
-  path(ctx,`M-18 ${-74+lift} Q-14 -47 ${-27-mantle*.45} -15 L${-19-mantle*.48} -29 -2 -81Z`,'#080b13a5');
-  for (const [leg, n] of [[-1,-stride],[1,stride]]) {
-    const hip=leg*8, knee=hip+n*.52, foot=hip+n;
-    const toe = airborne ? -7-Math.abs(n)*.5 : 0;
-    line(ctx,[[hip,-43+lift],[knee,-25+lift*.3],[foot,toe-7]],'#0c111a',18);
-    line(ctx,[[hip,-43+lift],[knee,-25+lift*.3],[foot,toe-7]],leg===1 ? front : '#3f3e4b',11);
-    path(ctx,`M${knee-7} ${-23+lift*.3} L${knee+4} ${-27+lift*.3} ${foot+6} ${toe-6} ${foot+13} ${toe-3} ${foot+12} ${toe} ${foot-7} ${toe} ${foot-6} ${toe-7}Z`,leg===1 ? '#535866' : '#292b38','#131724',1);
-    line(ctx,[[knee-2,-22+lift*.3],[foot+1,toe-8]],edge,.85);
-  }
-  ctx.translate(0,lift);
-  path(ctx,'M-20 -100 -2 -107 20 -99 26 -85 17 -61 13 -47 -2 -42 -17 -50 -24 -79Z',boss ? '#3e3742' : '#303a47','#10141e',2);
-  path(ctx,'M-18 -96 -3 -101 17 -96 20 -83 5 -66 -2 -64 -14 -71 -21 -84Z',front,edge,1);
-  path(ctx,'M-19 -88 -2 -81 17 -91 15 -83 3 -74 -3 -68 -11 -79Z',boss ? '#473945' : '#435663');
-  path(ctx,'M-16 -95 -8 -99 -5 -96 -14 -88Z M6 -94 15 -95 12 -88 6 -86Z',
-    boss ? '#a48b8170' : '#c2d6d777');
-  line(ctx,[[-13,-91],[-10,-90],[-6,-92]],'#171923a3');
-  line(ctx,[[10,-85],[15,-83],[11,-79]],'#171923a3');
-  path(ctx,'M-18 -68 -2 -60 14 -65 13 -57 -2 -53 -16 -57Z M-15 -53 -1 -49 11 -53 14 -47 -4 -42 -14 -47Z',
-    boss ? '#75606d' : '#596873','#161c25',1);
-  line(ctx,[[-1,-99],[4,-90],[-1,-81],[5,-76],[-1,-67]],boss ? '#ad594e' : '#b4cbd0',.95);
-  path(ctx,'M-28 -96 -21 -104 -7 -102 -2 -91 -12 -85 -25 -85Z M6 -97 18 -103 29 -96 29 -86 18 -81 8 -87Z',
-    boss ? '#74616b' : '#637987',edge,1);
-  const hood = boss ? 'M-19 -103 -22 -121 -19 -138 -12 -133 -5 -145 0 -137 8 -144 12 -135 20 -139 20 -119 15 -105 5 -100Z'
-    : 'M-23 -103 -25 -117 -19 -131 -8 -137 4 -136 17 -126 18 -110 12 -102 -9 -98Z';
-  path(ctx,hood,boss ? '#393440' : '#202b3b',front,1.3);
-  path(ctx,'M-13 -121 -6 -130 8 -129 17 -122 15 -109 7 -103 -2 -104 -9 -111Z',boss ? '#8a7377' : '#9baeb7',edge,.9);
-  path(ctx,'M-10 -117 -4 -121 14 -120 14 -115 5 -113 -7 -114Z M5 -112 L10 -110 7 -104 3 -106Z','#171925');
-  path(ctx,'M-5 -117 11 -118 9 -116 -4 -115Z',boss ? '#ff6370' : '#e2eeeb');
-  if (boss) glow(ctx,6,-117,17,'#ff495d91',.38);
-
-  let angle = running ? Math.sin(time*12)*.28+.6 : .43+Math.sin(time*3)*.04;
-  let shoulder = -86;
-  if (dead) angle = 1.15;
-  if (winning) angle = -1.40;
-  if (airborne && !a) angle = .72;
-  if (entity.block || spec?.guard) { angle = -1.27; shoulder = -75; }
-  if (type === 'heal') {
-    angle = -2.63;
-    glow(ctx,13,-101,39,'#e6ad6366');
-  }
-  if (type === 'dash') angle = 2.95;
-  if (a && spec && !spec.guard) {
-    const wind = boss ? a.wind : spec.wind;
-    const live = a.t - wind;
-    const charge = clamp(a.t/wind,0,1);
-    const overhead = ['overhead','slam','abyss'].includes(spec.pose) || type === 'heavy';
-    const reverse = !boss && type === 'light' && entity.combo === 1;
-    const start = overhead ? -2.01 : spec.pose === 'thrust' ? 3.14 : reverse ? .98 : -2.82;
-    const end = overhead ? 1.03 : spec.pose === 'thrust' ? -.04 : reverse ? -2.41 : .59;
-    angle = live < 0 ? .43 + (start-.43)*Math.min(1,charge*2.4) :
-      start+(end-start)*clamp(live/.12,0,1);
-    if (boss && spec.cuts.length > 1 && live > .23 && live < .77) angle = start+(end-start)*clamp((live%.34)/.14,0,1);
-    if (live > spec.live) angle += (.43-angle)*clamp((live-spec.live)/.27,0,1);
-    if (live >= 0 && live < spec.live) {
-      if (!boss || spec.cuts.some(cut => live >= cut && live - cut < .15)) {
-        const slash = ctx.createLinearGradient(-30,-140,108,-28);
-        slash.addColorStop(0,'transparent');
-        slash.addColorStop(.51,boss ? '#f25d7250' : '#c6eff751');
-        slash.addColorStop(1,'transparent');
-        path(ctx,overhead ? 'M-45 -158 Q99 -182 117 -85 Q128 -18 78 -8 Q110 -68 80 -110 Q48 -151 -45 -158Z' :
-          'M-96 -83 Q-47 -160 116 -117 Q159 -104 169 -69 Q132 -101 77 -101 Q-18 -124 -96 -83Z',slash);
-        path(ctx,overhead ? 'M-42 -158 Q102 -177 117 -85 Q126 -29 81 -10' : 'M-92 -85 Q-23 -140 116 -117 Q147 -108 169 -70',
-          null,boss ? '#f8a2a78a' : '#e1f6fd9a',1.2);
-      }
-    }
-  }
-  arm(ctx,14,shoulder,angle,boss,edge);
-  if (entity.hit) {
-    ctx.globalAlpha = entity.hit*1.5;
-    glow(ctx,0,-71,57,boss ? '#ffd7c580' : '#ff466e90');
-  }
-  ctx.restore();
+function frontSlices(bitmap) {
+  const layer=canvas(WIDTH,HEIGHT);
+  const ctx=layer.getContext('2d');
+  ctx.drawImage(bitmap,0,0,WIDTH,HEIGHT);
+  const fade=ctx.createLinearGradient(0,0,WIDTH,0);
+  for(const [x,color] of [[0,'#ffffffff'],[.061,'#ffffffff'],[.155,'#ffffff00'],[.86,'#ffffff00'],[.965,'#ffffffff'],[1,'#ffffffff']]) fade.addColorStop(x,color);
+  ctx.globalCompositeOperation='destination-in';
+  ink(ctx,0,0,WIDTH,HEIGHT,fade);
+  return layer;
 }
 
 export class ArenaArt {
   constructor(element) {
-    this.ctx = element.getContext('2d', { alpha: false });
-    this.backdrop = makeBackdrop();
-    const random = rng(1908);
-    this.dust = Array.from({length: 71},()=>[random()*WIDTH,random()*HEIGHT,random()*1.7+.4,random()*22+7,random()]);
-    this.particles = [];
-    this.shake = 0;
-    this.camera = 0;
+    this.ctx=element.getContext('2d',{alpha:false});
+    this.back=image('assets/cathedral.webp');
+    this.back.addEventListener('load',()=>{this.foreground=frontSlices(this.back);});
+    this.sheets=Object.fromEntries(Object.entries(poseSheets).map(([key,sheet])=>[key,{...sheet,bitmap:image(sheet.path)}]));
+    this.imagesReady=Promise.all([this.back,...Object.values(this.sheets).map(sheet=>sheet.bitmap)].map(bitmap=>bitmap.decode()));
+    this.shade=vignette();
+    this.fog=halo(610,85,'#8a82912c');
+    this.shadow=halo(150,27,'#07040cd9');
+    this.playerGlow=halo(220,180,'#6686a82e');
+    this.bossGlow=halo(350,270,'#aa38531e');
+    this.clashGlow=halo(350,350,'#ef9c422b');
+    this.moonGlow=halo(510,380,'#a4a3d22b');
+    this.particles=[];
+    this.bursts=[];
+    this.camera=this.shake=0;
+    this.motion={player:{x:0,stride:0},boss:{x:0,stride:0}};
+    const random=rng(6178);
+    this.dust=Array.from({length:64},()=>[random()*WIDTH,random()*HEIGHT,random()*1.9+.35,random()*23+6,random()]);
   }
 
   add(event) {
-    const materials = {
-      jump: ['#b1a6aa',8], doubleJump: ['#8fb8d7',15], land: ['#a99a8e',14], dash: ['#89b2bd',13],
-      bossHit: ['#ffd4a5',19], playerHit: ['#e26b7c',18], parry: ['#f2efc5',36], deflect: ['#b6e3ea',18],
-      shock: ['#b26777',24], heal: ['#eed08c',24], victory: ['#edbe76',85], defeat: ['#9e3c57',35]
+    const properties = {
+      jump:['#a4bfd4',9],doubleJump:['#a7cfe3',17],land:['#aea0a7',15],dash:['#81b5db',14],
+      bossHit:['#f3c483',20],playerHit:['#db516e',17],parry:['#ffd394',57],deflect:['#a8cde1',15],
+      critical:['#fff0ac',64],postureBreak:['#ecb058',39],phase:['#da526a',47],shock:['#c18577',33],
+      heal:['#ead08c',22],victory:['#e9b574',82],defeat:['#d06375',31]
     };
-    const material = materials[event.type];
-    if (!material) return;
-    const [color, count] = material;
-    const dust = ['dash','land','jump'].includes(event.type);
-    for(let i=0;i<count;i++) {
-      const angle = Math.random()*TAU;
-      const speed = 30+Math.random()*(event.type === 'victory' ? 300 : 170);
-      const life = .22+Math.random()*(event.type === 'victory' ? 1.7 : .55);
-      this.particles.push({
-        x:event.x, y:FLOOR-event.y, vx:Math.cos(angle)*speed,
-        vy:dust ? -Math.abs(Math.sin(angle)*speed*.43) : Math.sin(angle)*speed,
-        life, max:life, size:1+Math.random()*3, color
-      });
+    if (['swing','bossSwing','shock','parry','postureBreak','critical','phase'].includes(event.type)) {
+      const max = event.type === 'shock' ? .36 : ['swing','bossSwing'].includes(event.type) ? .20 : .44;
+      this.bursts.push({...event, life:max, max});
     }
-    if (['bossHit','playerHit','parry','shock','victory'].includes(event.type)) this.shake = event.heavy || event.type === 'shock' ? 7 : 4;
+    const prop=properties[event.type];
+    if (!prop) return;
+    const [color,count]=prop;
+    const dust=['jump','land','dash'].includes(event.type);
+    for(let i=0;i<count;i++){
+      const angle=Math.random()*TAU;
+      const speed=(dust ? 20 : 42)+Math.random()*(event.type==='parry'?370:dust?120:230);
+      const life=.18+Math.random()*(event.type==='victory'?1.7:.59);
+      this.particles.push({x:event.x,y:FLOOR-event.y,vx:Math.cos(angle)*speed+(event.dir||0)*36,
+        vy:dust?-Math.abs(Math.sin(angle)*speed*.47):Math.sin(angle)*speed,
+        life,max:life,width:.65+Math.random()*2.15,color,dust});
+    }
+    if (['bossHit','playerHit','parry','critical','postureBreak','shock'].includes(event.type)) {
+      this.shake=event.type==='critical'?9:event.type==='parry'?7:event.heavy || event.type==='shock'?6:3;
+    }
   }
 
-  render(time, fight, ending, dt, reduced, menu) {
-    const ctx = this.ctx;
-    const {sky,near} = this.backdrop;
-    this.shake *= Math.pow(.024,dt);
-    this.camera += ((fight ? ((fight.player.x+fight.boss.x)/2-720)*.027 : 0)-this.camera)*Math.min(1,dt*3);
-    const shift = reduced ? 0 : Math.sin(time*109)*this.shake;
-    const drift = reduced ? 0 : this.camera;
+  sprite(e, key, t, ending, menu) {
+    const ctx=this.ctx;
+    const sheet=this.sheets[key];
+    if (!sheet.bitmap.complete || !sheet.bitmap.naturalWidth) return;
+    const boss=key==='boss';
+    const track=this.motion[key];
+    const dx=Math.abs(e.x-track.x);
+    track.x=e.x;
+    if (dx<39 && (boss ? e.move : Math.abs(e.vx)>25 && e.grounded)) track.stride+=dx;
+    const index=boss?bossFrame(e,t,track.stride,ending):playerFrame(e,t,track.stride,ending);
+    const feet=FLOOR-e.y;
+    const bodyScale=boss?1:.97;
+    ctx.globalAlpha=1-e.y/400;
+    ctx.drawImage(this.shadow,e.x-(boss?76:51),FLOOR-12,boss?152:102,22);
+    ctx.globalAlpha=1;
+    if (boss && !ending) {
+      ctx.globalAlpha=e.phase===2?.85:.42;
+      ctx.drawImage(this.bossGlow,e.x-175,feet-252);
+      ctx.globalAlpha=1;
+      for(let i=0;i<9;i++){
+        const p=(t*.34+i*.13)%1;
+        const x=e.x+Math.cos(i*9+t*.8)*(38+p*62);
+        const y=feet-19-191*p;
+        ink(ctx,x,y,1.5+p*1.6,1+p*2,e.phase===2?'#d744648a':'#932f5879');
+      }
+    } else if (!boss) ctx.drawImage(this.playerGlow,e.x-115,feet-154);
+    const frame=sheet.frames[index] || sheet.frames[0];
+    const paint=(x,alpha) => {
+      ctx.save();
+      ctx.globalAlpha=alpha;
+      ctx.translate(x,feet);
+      ctx.scale(e.facing*bodyScale,bodyScale);
+      const [x0,y0,w,h,ox,oy]=frame;
+      ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox,-oy,w,h);
+      ctx.restore();
+    };
+    if (e.action?.type==='dash') {
+      paint(e.x-e.facing*48,.15);
+      paint(e.x-e.facing*23,.25);
+    }
+    paint(e.x,1);
+    if (!menu && e.hit) {
+      ctx.globalAlpha=Math.min(.42,e.hit*2.2);
+      ctx.drawImage(boss?this.clashGlow:this.bossGlow,e.x-175,feet-(boss?260:185),350,225);
+      ctx.globalAlpha=1;
+    }
+    if (e.action?.type==='heal') {
+      ctx.globalAlpha=Math.sin(Math.PI*clamp(e.action.t/.9,0,1));
+      ctx.drawImage(this.clashGlow,e.x-66,feet-143,130,130);
+      ctx.globalAlpha=1;
+    }
+    if (boss && e.broken && !e.criticalUsed) {
+      const y=feet-195+Math.sin(t*8)*3;
+      ctx.save();
+      ctx.translate(e.x,y);
+      ctx.rotate(Math.PI/4);
+      ctx.strokeStyle='#ffdb8b';
+      ctx.lineWidth=1.4;
+      ctx.strokeRect(-6,-6,12,12);
+      ink(ctx,-2,-2,4,4,'#fff0bc');
+      ctx.restore();
+    }
+  }
+
+  warning(action,b) {
+    if (!action || action.t>=action.wind || action.spec.guard) return;
+    const ctx=this.ctx;
+    const amount=clamp(action.t/action.wind,0,1);
+    const dangerous=action.spec.shock || action.spec.wave;
+    const color=dangerous?'#ffb068':'#ed8588';
+    const x=b.x;
+    const reach=action.spec.reach;
+    const y=FLOOR-1;
+    let from=x;
+    let to=x+action.dir*reach;
+    if (action.spec.shock) {from=x-reach;to=x+reach;}
+    if (action.spec.wave && !action.spec.shock) to=x+action.dir*330;
+    ctx.globalAlpha=.25+amount*.6;
+    stroke(ctx,[[from,y],[to,y]],color,dangerous?2.8:1.5);
+    for (const end of [from,to]) stroke(ctx,[[end-6,y-7],[end,y],[end+6,y-7]],color,2);
+    ctx.globalAlpha=amount*.49;
+    ctx.drawImage(this.clashGlow,x-133,FLOOR-b.y-235,266,199);
+    ctx.globalAlpha=1;
+  }
+
+  slash(burst,opacity) {
+    const ctx=this.ctx;
+    const {type,name,dir=1,reach,combo,heavy}=burst;
+    const boss=type==='bossSwing';
+    const tall=heavy || moves[name]?.pose==='overhead';
     ctx.save();
-    ctx.drawImage(sky,0,0);
-    if (shift || drift) ctx.drawImage(sky,shift*.3-drift*.3,0);
-    for(const [x,y,w,tilt] of [[808,180,110,250],[1074,207,118,225],[581,182,80,232]]) {
-      const beam = gradient(ctx,y,FLOOR,[[0,'#eee1ca00'],[.23,'#eee1ca17'],[.54,'#d8cbdc10'],[1,'#d7ccdb00']]);
-      path(ctx,`M${x} ${y} h${w} l${tilt+70} ${FLOOR-y} h-${w+126}Z`,beam);
-    }
-    glow(ctx, 714 + Math.sin(time*.28)*165, 643, 610,'#a5a2ad25',.11);
-    glow(ctx, 510 + Math.sin(time*.44)*205, 672, 470,'#96839721',.092);
-    ctx.drawImage(near,0,0);
-    if (shift || drift) ctx.drawImage(near,shift*.7-drift*.64,0);
-    for(const [x,y,s] of candles) candle(ctx,x-drift*.64,y,s,time);
-    for(const [x,y,r,v,p] of this.dust) {
-      const xx=(x+time*v)%WIDTH, yy=(y+Math.sin(time*.6+x)*25+HEIGHT)%HEIGHT;
-      if(yy>FLOOR+50) continue;
-      rect(ctx,xx,yy,r,r,p>.7 ? '#e9b68e73' : '#ced0dd47');
-    }
-    ctx.translate(shift-drift,0);
-    if (fight) {
-      const a = fight.boss.action;
-      if (a && a.t < a.wind && !a.spec.guard) {
-        const charge = a.t/a.wind;
-        ctx.globalAlpha = .42+charge*.47;
-        const x = fight.boss.x;
-        glow(ctx,x,FLOOR-102-fight.boss.y,91+charge*42,'#d64d614e');
-        const start = a.spec.shock ? x-a.spec.reach : x;
-        const finish = x+(a.spec.shock ? 1 : a.dir)*a.spec.reach;
-        line(ctx,[[start,FLOOR+3],[finish,FLOOR+3]],'#e4787eaa',2);
-        for (const edge of [start,finish]) line(ctx,[[edge-5,FLOOR+6],[edge,FLOOR],[edge+5,FLOOR+6]],'#f29d9b9b',1.2);
-        if (a.spec.shock) glow(ctx,x,FLOOR,a.spec.reach,'#c74a5d67',.11);
-        ctx.globalAlpha=1;
-      }
-      for(const wave of fight.projectiles) {
-        glow(ctx,wave.x,FLOOR-21,67,'#ef5f7f76',.66);
-        ctx.save();
-        ctx.translate(wave.x,FLOOR);
-        ctx.scale(wave.dir,1);
-        path(ctx,'M-62 0 Q-20 -10 7 -60 Q0 -27 30 0Z','#af425b85');
-        path(ctx,'M-51 0 Q-17 -16 7 -59 Q5 -20 23 -2',null,'#ffb2b4aa',2.2);
-        ctx.restore();
-      }
-      figure(ctx,fight.boss,time,true,ending);
-      figure(ctx,fight.player,time,false,ending);
-    } else if (menu) {
-      figure(ctx,{x:1070,y:0,facing:-1,phase:1},time,true,null);
-      figure(ctx,{x:725,y:0,facing:1},time,false,null);
-    }
-    for(const p of this.particles) {
-      p.life -= dt;
-      p.x += p.vx*dt;
-      p.y += p.vy*dt;
-      p.vy += 88*dt;
-      if (p.life <= 0) continue;
-      ctx.globalAlpha = Math.min(1,p.life/p.max*1.7);
-      line(ctx,[[p.x,p.y],[p.x-p.vx*.032,p.y-p.vy*.032]],p.color,p.size*.69);
-    }
-    this.particles=this.particles.filter(p=>p.life>0);
+    ctx.translate(burst.x,FLOOR-burst.y);
+    ctx.scale(dir,1);
+    ctx.globalAlpha=opacity;
+    const h=tall?154:95+((combo||0)*5);
+    const y=tall?85:65;
+    const ribbon=ctx.createLinearGradient(-40,-h,reach*.98,-y);
+    ribbon.addColorStop(0,'transparent');
+    ribbon.addColorStop(.42,boss?'#d6517745':'#73b9dc38');
+    ribbon.addColorStop(.82,boss?'#ed777db6':'#bdeeffbf');
+    ribbon.addColorStop(1,boss?'#ffc19d88':'#effaff8a');
+    ctx.beginPath();
+    ctx.moveTo(-46,-h*.64);
+    ctx.bezierCurveTo(reach*.22,-h-24,reach*.77,-h,reach,-y);
+    ctx.bezierCurveTo(reach*.74,-y-19,reach*.18,-h+18,-46,-h*.64);
+    ctx.fillStyle=ribbon;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(reach*.14,-h-3);
+    ctx.quadraticCurveTo(reach*.76,-h-13,reach,-y);
+    ctx.strokeStyle=boss?'#ffc1b69e':'#eafaffba';
+    ctx.lineWidth=tall?2:1.3;
+    ctx.stroke();
     ctx.restore();
-    const frame = ctx.createRadialGradient(798,430,250,798,430,790);
-    frame.addColorStop(0,'#08091200');
-    frame.addColorStop(.76,'#08091232');
-    frame.addColorStop(1,'#05060ce3');
-    rect(ctx,0,0,WIDTH,HEIGHT,frame);
+  }
+
+  effect(b,dt,reduced) {
+    const ctx=this.ctx;
+    b.life-=dt;
+    if (b.life<=0) return;
+    const age=1-b.life/b.max;
+    if (b.type==='swing'||b.type==='bossSwing') {
+      this.slash(b,Math.pow(1-age,1.12));
+      return;
+    }
+    const y=FLOOR-b.y;
+    const circular=['parry','critical','postureBreak','phase'].includes(b.type);
+    ctx.save();
+    ctx.globalAlpha=(1-age)*(reduced?.56:1);
+    const radius=b.type==='parry' ? 34+147*age : circular ? 46+162*age : 21+(b.reach||140)*age;
+    ctx.strokeStyle=b.type==='phase'?'#d9577f':'#ffe4a7';
+    ctx.lineWidth=circular?2.4*(1-age)+.7:2;
+    ctx.beginPath();
+    if (circular) ctx.arc(b.x,y,radius,0,TAU);
+    else ctx.ellipse(b.x,FLOOR-3,radius,radius*.062,0,0,TAU);
+    ctx.stroke();
+    if (circular) {
+      ctx.globalAlpha=(1-age)*.72;
+      const half=b.type==='parry'?145:166;
+      ctx.drawImage(this.clashGlow,b.x-half,y-half,2*half,2*half);
+      if(b.type==='parry') {
+        const span=(1-age)*92;
+        stroke(ctx,[[b.x-span,y+span*.46],[b.x,y],[b.x+span,y-span*.46]],'#ffe9bc',2.8);
+        stroke(ctx,[[b.x-span*.38,y-span*.55],[b.x,y],[b.x+span*.38,y+span*.55]],'#fff6d7',1.9);
+      }
+    }
+    ctx.restore();
+  }
+
+  render(time,fight,ending,dt,reduced,menu,interp) {
+    const ctx=this.ctx;
+    const from=interp?.from;
+    const alpha=interp?.ratio ?? 1;
+    const player=fight ? {...fight.player,x:from?mix(from.playerX,fight.player.x,alpha):fight.player.x,
+      y:from?mix(from.playerY,fight.player.y,alpha):fight.player.y} :
+      {x:715,y:0,vx:0,grounded:true,facing:1};
+    const boss=fight ? {...fight.boss,x:from?mix(from.bossX,fight.boss.x,alpha):fight.boss.x,
+      y:from?mix(from.bossY,fight.boss.y,alpha):fight.boss.y} :
+      {x:1062,y:0,facing:-1,phase:1};
+    this.shake*=Math.pow(.014,dt);
+    this.camera+=((fight?((player.x+boss.x)/2-720)*.062:0)-this.camera)*Math.min(1,dt*4.8);
+    const pan=reduced?0:this.camera;
+    const shake=reduced?0:Math.sin(time*101)*this.shake;
+    const camera=shake-pan;
+    if (this.back.complete&&this.back.naturalWidth) ctx.drawImage(this.back,-23+camera*.28,0,WIDTH+46,HEIGHT);
+    else ink(ctx,0,0,WIDTH,HEIGHT,'#0c0c17');
+    ctx.globalAlpha=.60;
+    ctx.drawImage(this.moonGlow,843,37);
+    ctx.drawImage(this.fog,165+Math.sin(time*.39)*125,593);
+    ctx.drawImage(this.fog,650+Math.cos(time*.31)*135,638);
+    ctx.globalAlpha=1;
+    if (this.foreground) ctx.drawImage(this.foreground,-8+camera*.45,-1,WIDTH+16,HEIGHT+2);
+    for(const [x,y,r,s,p] of this.dust) {
+      const xx=(x+time*s)%WIDTH, yy=(y+Math.sin(time*.56+x)*17+HEIGHT)%HEIGHT;
+      if (yy<770) ink(ctx,xx,yy,r,r,p>.75?'#e9ac837b':'#d3cae04b');
+    }
+    ctx.save();
+    ctx.translate(camera,0);
+    if (fight) {
+      this.warning(boss.action,boss);
+      for(const wave of fight.projectiles) {
+        const x=wave.x;
+        const y=FLOOR-8;
+        ctx.drawImage(this.clashGlow,x-68,y-48,136,74);
+        ctx.beginPath();
+        ctx.moveTo(x-wave.dir*55,y);
+        ctx.quadraticCurveTo(x,y-8,x+wave.dir*16,y-wave.up);
+        ctx.quadraticCurveTo(x+wave.dir*6,y-14,x+wave.dir*32,y);
+        ctx.fillStyle='#e27b5e82';
+        ctx.fill();
+        ctx.strokeStyle='#ffc196a3';
+        ctx.lineWidth=1.5;
+        ctx.stroke();
+      }
+    }
+    if (fight||menu) {
+      this.sprite(boss,'boss',time,ending,menu);
+      this.sprite(player,'player',time,ending,menu);
+    }
+    for(const b of this.bursts) this.effect(b,dt,reduced);
+    this.bursts=this.bursts.filter(b=>b.life>0);
+    for(const p of this.particles) {
+      p.life-=dt;
+      p.x+=p.vx*dt;
+      p.y+=p.vy*dt;
+      p.vy+=(p.dust?34:266)*dt;
+      if (p.life<=0) continue;
+      ctx.globalAlpha=Math.min(1,p.life/p.max*1.8)*(reduced?.62:1);
+      stroke(ctx,[[p.x,p.y],[p.x-p.vx*.038,p.y-p.vy*.038]],p.color,p.width);
+    }
+    ctx.restore();
+    this.particles=this.particles.filter(p=>p.life>0);
+    ctx.drawImage(this.shade,0,0);
   }
 }
 
-export const attackName = key => moves[key]?.label ?? '';
+export const attackName=key=>moves[key]?.label ?? '';

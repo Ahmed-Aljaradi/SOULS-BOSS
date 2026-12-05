@@ -1,4 +1,4 @@
-import { Fight, STEP, upgradeOptions } from './combat.js';
+import { COMBAT_VERSION, Fight, STEP, upgradeOptions } from './combat.js';
 import { Bandit, strategies } from './learning.js';
 import { Duelist, fightRecord, presets, policies } from './simulation.js';
 import { ArenaArt, attackName } from './art.js';
@@ -25,7 +25,7 @@ preferences.human = Array.isArray(preferences.human) ? preferences.human.slice(-
 let model = new Bandit(preferences.model);
 const sound = new Sound(preferences.volume);
 let mode = 'adaptive', style = 'balanced', simPolicy = 'adaptive', state = 'home', dialog = null;
-let fight, pilot, ending, report, dataRequest;
+let fight, pilot, ending, report, dataRequest, previousPose;
 let labKind = 'benchmark', labStyle = 'all';
 let level = 1, build = {}, seed = 1, accumulator = 0, ticker = 0, visualTime = 0;
 let feedback = '', feedbackUntil = 0, lastFocus;
@@ -93,11 +93,12 @@ function start(newRun = false, chosenSeed) {
   pilot = simulated ? new Duelist(style,seed ^ 43987 ^ level) : null;
   ending = null;
   accumulator = 0;
+  previousPose = snapshotPose(fight);
   feedback = '';
   feedbackUntil = 0;
   keys.clear();
   just.clear();
-  art.particles.length = 0;
+  art.particles.length = art.bursts.length = 0;
   art.camera = art.shake = 0;
   close();
   screen('fight');
@@ -129,7 +130,7 @@ function controls() {
     ['Dodge / dash','Left Shift'],['Block / parry','L','RMB'],['Heal','Q'],['Pause','Esc'],['Retry after defeat','R']];
   open('controls','<h2>Controls</h2><dl class="controls">'+rows.map(([label,...caps])=>'<div><dt>'+label+
     '</dt><dd>'+caps.map(cap=>'<kbd>'+cap+'</kbd>').join(' ')+'</dd></div>').join('')+'</dl>'+
-    '<p>Tap guard just before a sword impact to parry. Jump ground waves and use the Sovereign’s recovery to punish. Hold guard to trade stamina for reduced damage.</p>'+buttons(button('back','Back',true)));
+    '<p>Tap guard just before a sword impact for a perfect parry. Hold to block. Orange warnings mark strikes or waves you must evade. Press light or heavy attack close to the boss when its posture breaks.</p>'+buttons(button('back','Back',true)));
 }
 
 function settings() {
@@ -172,7 +173,7 @@ function enterLab() {
 }
 
 function refreshLab() {
-  renderLab(lab,{ report: report ?? null, kind: labKind, style: labStyle, human: preferences.human });
+  renderLab(lab,{ report: report ?? null, kind: labKind, style: labStyle, human: preferences.human.filter(row => row.combatVersion === COMBAT_VERSION) });
 }
 
 function exportHuman() {
@@ -235,20 +236,28 @@ function hud() {
   el('level').textContent='Level '+level;
   el('mode').textContent=mode==='adaptive'?'Adaptive Mode':mode==='fixed'?'Classic Mode':'AI vs AI · '+simPolicy;
   el('phase').textContent=b.phase===2?'Phase II':'Phase I';
-  el('attack-notice').textContent=b.action ? attackName(b.action.name) : '';
+  updateBar('boss-posture',b.posture,b.maxPosture);
+  el('boss-posture').dataset.broken=Boolean(b.broken);
+  const notice = el('attack-notice');
+  const danger = b.action?.spec.shock || b.action?.spec.wave;
+  notice.dataset.danger = Boolean(danger);
+  const warning = b.action?.spec.shock ? ' · Unparryable' : b.action?.spec.wave ? ' · Unparryable wave' : '';
+  notice.textContent = b.broken ? (b.criticalUsed ? 'Posture broken' : 'Posture broken · Attack for critical') :
+    b.action ? attackName(b.action.name)+warning : '';
   el('feedback').textContent=visualTime<feedbackUntil?feedback:'';
 }
 
 function react(event) {
   art.add(event);
   sound.play(event.type,event.heavy);
-  const message = { parry:'Parried', heal:'Health restored', victory:'Boss defeated' }[event.type];
+  const message = { parry:'Perfect parry', postureBreak:feedback === 'Perfect parry' && visualTime < feedbackUntil ? 'Perfect parry · Posture broken' : 'Posture broken', critical:'Critical counter',
+    phase:'The Sovereign awakens', heal:'Health restored', victory:'Boss defeated' }[event.type];
   if (message) { feedback = message; feedbackUntil = visualTime+1; }
 }
 
 function input() {
-  const controls = { move:Number(held('KeyD'))-Number(held('KeyA')), block:held('KeyL','Mouse2') || pressed('KeyL','Mouse2'),
-    jump:pressed('Space'), light:pressed('KeyJ','Mouse0'), heavy:pressed('KeyK'),
+  const controls = { move:Number(held('KeyD'))-Number(held('KeyA')), block:held('KeyL','Mouse2'), parry:pressed('KeyL','Mouse2'),
+    jump:pressed('Space'), jumpHeld:held('Space'), light:pressed('KeyJ','Mouse0'), heavy:pressed('KeyK'),
     dash:pressed('ShiftLeft'), heal:pressed('KeyQ') };
   just.clear();
   return controls;
@@ -344,6 +353,10 @@ window.addEventListener('pointerup',event=>keys.delete('Mouse'+event.button));
 stage.addEventListener('contextmenu',event=>event.preventDefault());
 window.addEventListener('blur',()=>{ keys.clear(); just.clear(); });
 
+function snapshotPose({player, boss}) {
+  return {playerX:player.x,playerY:player.y,bossX:boss.x,bossY:boss.y};
+}
+
 function frame(now) {
   const dt = Math.min(.10, (now-(ticker || now))/1000);
   ticker = now;
@@ -351,6 +364,7 @@ function frame(now) {
   if (state === 'fight' && !dialog && !ending) {
     accumulator += dt;
     while (accumulator >= STEP && !ending) {
+      previousPose = snapshotPose(fight);
       const frozen = fight.freeze > 0;
       if (frozen) fight.tick();
       else fight.tick(pilot ? pilot.input(fight) : input());
@@ -374,10 +388,15 @@ function frame(now) {
     hud();
   }
   if (state !== 'lab') {
-    art.render(visualTime,fight,ending,(dialog && state!=='home') ? 0 : dt,preferences.reduced,state==='home');
+    const interpolation = fight && !dialog && !ending && fight.freeze <= 0
+      ? { from:previousPose, ratio:Math.max(0,Math.min(1,accumulator/STEP)) } : null;
+    art.render(visualTime,fight,ending,(dialog && state!=='home') ? 0 : dt,preferences.reduced,state==='home',interpolation);
   }
   requestAnimationFrame(frame);
 }
 
+art.imagesReady.then(() => { el('start').disabled = false; }).catch(() => {
+  el('mode-description').textContent = 'Arena artwork could not load. Reload the game to retry.';
+});
 save();
 requestAnimationFrame(frame);
