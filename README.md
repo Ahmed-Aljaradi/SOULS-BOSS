@@ -41,6 +41,26 @@ After a victory, choose an upgrade and enter the next level with restored resour
 
 Use Settings to adjust Master, Music, Sound Effects, and Ambient Volume or mute the mix. Sound starts with your first interaction.
 
+### Play with a DualShock 4
+
+Connect the controller with a data-capable micro-USB cable, or pair it over Bluetooth if your device exposes it to the browser. Open the game in a desktop browser, click the game once to give it focus and unlock audio, then press a controller button.
+
+| Action | PlayStation control |
+| --- | --- |
+| Move | Left stick or D-pad |
+| Jump / double jump | ✕ |
+| Dodge / dash | ○ |
+| Heal | □ |
+| Light attack / heavy attack | R1 / R2 |
+| Block / perfect parry | Hold L1 / tap L2 |
+| Aim an aerial strike | Up or Down + R1 / R2 |
+| Drop through a platform | Down + ✕ |
+| Pause / resume | OPTIONS |
+| Controls during the fight | △ |
+| Navigate / confirm / back in menus | Left stick or D-pad / ✕ / ○ |
+
+The fight controls follow the PlayStation layout in [FromSoftware's Elden Ring manual](https://www.fromsoftware.jp/manual/eldenring/ps4/operation.html). L2 triggers the game's timed parry. For pairing instructions, see [PlayStation Support](https://www.playstation.com/en-gb/support/hardware/ps4-pair-dualshock-4-wireless-with-pc-or-mac/).
+
 ## Run on Windows or locally
 
 Install Node.js 22 or newer. Open PowerShell in the checkout and start the static server.

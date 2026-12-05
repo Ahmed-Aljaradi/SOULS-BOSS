@@ -4,6 +4,7 @@ import { Duelist, fightRecord, presets, policies } from './simulation.js';
 import { ArenaArt, attackName } from './art.js';
 import { Sound, audioChannels, readAudioSettings } from './audio.js';
 import { renderLab } from './research.js';
+import { buttons as padButtons, GamepadInput } from './gamepad.js';
 
 const el = id => document.getElementById(id);
 const stage = el('stage');
@@ -13,6 +14,7 @@ const lab = el('lab');
 const art = new ArenaArt(el('arena'));
 const keys = new Set();
 const just = new Set();
+const gamepad = new GamepadInput();
 const boundKeys = new Set(['KeyA','KeyD','ArrowDown','ArrowUp','KeyS','KeyW','Space','KeyJ','KeyK','ShiftLeft','KeyL','KeyQ','KeyR','Escape','Slash']);
 const STORAGE = 'souls-boss-v1';
 const reducedDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -72,12 +74,16 @@ function open(name, html, cls = '') {
   panel.className = 'panel '+cls;
   panel.innerHTML = html;
   panel.setAttribute('aria-label',panel.querySelector('h2')?.textContent || 'Game dialog');
-  panel.focus();
+  const controllerDefault = document.documentElement.classList.contains('using-controller')
+    && panel.querySelector('button:not(:disabled)');
+  (controllerDefault || panel).focus();
+  gamepad.clear();
   just.clear();
 }
 
 function close() {
   dialog = null;
+  gamepad.clear();
   sound.setPaused(false);
   overlay.hidden = true;
   if (lastFocus instanceof HTMLElement && lastFocus.isConnected) lastFocus.focus();
@@ -131,11 +137,26 @@ function pause() {
 
 function controls() {
   if (ending) return;
-  const rows = [['Move','A','D'],['Jump / double jump','Space'],['Drop through platforms','\u2193','Space'],['Aim airborne strikes','\u2191','\u2193'],['Light / combo','J','LMB'],['Heavy attack','K'],
-    ['Dodge / dash','Left Shift'],['Block / parry','L','RMB'],['Heal','Q'],['Pause','Esc'],['Retry after defeat','R']];
-  open('controls','<h2>Controls</h2><dl class="controls">'+rows.map(([label,...caps])=>'<div><dt>'+label+
-    '</dt><dd>'+caps.map(cap=>'<kbd>'+cap+'</kbd>').join(' ')+'</dd></div>').join('')+'</dl>'+
-    '<p>Tap guard just before a sword impact for a perfect parry. Hold to block. Dashed amber warnings mark hazards you must evade. Aim up or down while attacking in the air. Press light or heavy attack close to a staggered boss for a critical counter.</p>'+buttons(button('back','Back',true)));
+  const rows = [
+    ['Move','A / D','Left stick or D-pad'],
+    ['Jump / double jump','Space','✕'],
+    ['Drop through platforms','↓ + Space','Down + ✕'],
+    ['Aim airborne strikes','↑ / ↓','Up / Down'],
+    ['Light / combo','J / LMB','R1'],
+    ['Heavy attack','K','R2'],
+    ['Dodge / dash','Left Shift','○'],
+    ['Block','Hold L / RMB','Hold L1'],
+    ['Perfect parry','Tap L / RMB','Tap L2'],
+    ['Heal','Q','□'],
+    ['Pause / resume','Esc','OPTIONS'],
+    ['Show controls','?','△'],
+    ['Retry after defeat','R','✕ on Retry']
+  ];
+  open('controls','<h2>Controls</h2><div class="table-scroll"><table class="control-bindings"><thead>'+
+    '<tr><th scope="col">Action</th><th scope="col">Keyboard / mouse</th><th scope="col">PlayStation</th></tr></thead><tbody>'+
+    rows.map(([label,keyboard,pad])=>'<tr><th scope="row">'+label+'</th><td>'+keyboard+'</td><td>'+pad+'</td></tr>').join('')+
+    '</tbody></table></div><p>Tap parry just before impact. Evade dashed amber hazards. Attack close to a staggered boss for a critical counter. Use the stick or D-pad in menus, ✕ to confirm and ○ to go back.</p>'+
+    buttons(button('back','Back',true)));
 }
 
 function settings() {
@@ -276,16 +297,89 @@ function react(event) {
 }
 
 function input() {
-  const controls = { move:Number(held('KeyD'))-Number(held('KeyA')), block:held('KeyL','Mouse2'), parry:pressed('KeyL','Mouse2'),
-    jump:pressed('Space'), jumpHeld:held('Space'), drop:held('ArrowDown','KeyS'),
-    aim:Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS')), light:pressed('KeyJ','Mouse0'), heavy:pressed('KeyK'),
-    dash:pressed('ShiftLeft'), heal:pressed('KeyQ') };
+  const pad = gamepad.combat();
+  const keyboardBlock = held('KeyL','Mouse2');
+  const keyboardAim = Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'));
+  const aim = keyboardAim || pad.aim;
+  const controls = {
+    move:Number(held('KeyD'))-Number(held('KeyA')) || pad.move,
+    block:keyboardBlock || pad.block, guardOnly:pad.block && !keyboardBlock,
+    parry:pressed('KeyL','Mouse2') || pad.parry,
+    jump:pressed('Space') || pad.jump, jumpHeld:held('Space') || pad.jumpHeld,
+    drop:held('ArrowDown','KeyS') || (!keyboardAim && pad.drop), aim, light:pressed('KeyJ','Mouse0') || pad.light, heavy:pressed('KeyK') || pad.heavy,
+    dash:pressed('ShiftLeft') || pad.dash, heal:pressed('KeyQ') || pad.heal
+  };
   just.clear();
   return controls;
 }
 
+function menuControls(direction, confirm) {
+  const area = dialog ? panel : document.querySelector('.shell');
+  const choices = [...area.querySelectorAll('button:not(:disabled), a[href], select:not(:disabled), input:not(:disabled)')]
+    .filter(item=>item.getClientRects().length);
+  const current = document.activeElement;
+  const index = choices.indexOf(current);
+  const fallback = !dialog && state==='home' && choices.includes(el('start')) ? el('start') : choices[0];
+  if (direction) {
+    const horizontal = direction==='left' || direction==='right';
+    const delta = direction==='up' || direction==='left' ? -1 : 1;
+    if (horizontal && index>=0 && current instanceof HTMLSelectElement) {
+      const next = Math.min(current.options.length-1,Math.max(0,current.selectedIndex+delta));
+      if (next !== current.selectedIndex) {
+        current.selectedIndex = next;
+        current.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    } else if (horizontal && index>=0 && current instanceof HTMLInputElement && current.type==='range') {
+      if (delta<0) current.stepDown();
+      else current.stepUp();
+      current.dispatchEvent(new Event('input',{bubbles:true}));
+    } else {
+      (index<0 ? fallback : choices[(index+delta+choices.length)%choices.length])?.focus();
+    }
+  } else if (confirm) {
+    const target = index<0 ? fallback : current;
+    target?.focus();
+    target?.click();
+  }
+}
+
+function pollGamepad(now) {
+  if (document.hidden) return;
+  gamepad.poll();
+  if (!gamepad.connected) return;
+
+  if (gamepad.pressed) document.documentElement.classList.add('using-controller');
+  if (gamepad.hit(padButtons.options) && state==='fight' && !ending) {
+    if (dialog==='pause') close();
+    else pause();
+    return;
+  }
+
+  if (dialog || state!=='fight') {
+    if (gamepad.hit(padButtons.circle)) {
+      if (dialog==='outcome') return;
+      if (dialog==='pause') close();
+      else if (dialog && state==='fight') pause();
+      else if (dialog) close();
+      else if (state==='lab') home();
+      return;
+    }
+    const direction = gamepad.menuDirection(now);
+    if (direction) document.documentElement.classList.add('using-controller');
+    const confirm = gamepad.hit(padButtons.cross);
+    if (direction || confirm) menuControls(direction,confirm);
+  } else if (!ending && gamepad.hit(padButtons.triangle) && !pilot) {
+    controls();
+  } else if (!ending && !pilot) {
+    gamepad.enqueueCombat();
+  }
+}
+
 document.addEventListener('pointerdown', event=>{
-  if (event.isTrusted) sound.ready();
+  if (event.isTrusted) {
+    document.documentElement.classList.remove('using-controller');
+    sound.ready();
+  }
 }, {capture:true, passive:true});
 document.addEventListener('visibilitychange',()=>sound.setHidden(document.hidden));
 
@@ -343,7 +437,10 @@ document.addEventListener('change',event => {
   if (event.target.id === 'lab-style') { labStyle = event.target.value; refreshLab(); el('lab-style').focus(); }
 });
 window.addEventListener('keydown',event => {
-  if (event.isTrusted && !event.repeat) sound.ready();
+  if (event.isTrusted && !event.repeat) {
+    document.documentElement.classList.remove('using-controller');
+    sound.ready();
+  }
   if (event.code === 'Tab' && dialog) {
     const items = [...panel.querySelectorAll('button:not(:disabled),select,input,a[href]')];
     if (!items.length) return;
@@ -378,13 +475,14 @@ stage.addEventListener('pointerdown',event => {
 });
 window.addEventListener('pointerup',event=>keys.delete('Mouse'+event.button));
 stage.addEventListener('contextmenu',event=>event.preventDefault());
-window.addEventListener('blur',()=>{ keys.clear(); just.clear(); });
+window.addEventListener('blur',()=>{ keys.clear(); just.clear(); gamepad.blur(); });
 
 function snapshotPose({player, boss}) {
   return {playerX:player.x,playerY:player.y,bossX:boss.x,bossY:boss.y};
 }
 
 function frame(now) {
+  pollGamepad(now);
   const dt = Math.min(.10, (now-(ticker || now))/1000);
   ticker = now;
   if (!dialog || state==='home') visualTime += dt;

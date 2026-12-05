@@ -183,7 +183,7 @@ export class Fight {
       p.dashDir = input.move || 0;
     }
     const guard = Boolean(input.block);
-    if ((input.parry || (guard && !p.guardHeld)) && !p.parryCooldown && !p.parry) {
+    if ((input.parry || (guard && !p.guardHeld && !input.guardOnly)) && !p.parryCooldown && !p.parry) {
       p.guardBuffer = timings.guardBuffer;
     }
     p.guardHeld = guard;
