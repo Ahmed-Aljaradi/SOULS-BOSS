@@ -8,7 +8,9 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT=Path(__file__).resolve().parents[1]
 FILES=[
     'LICENSE','assets/crest.svg','assets/cathedral.webp','assets/wanderer-poses.png',
-    'assets/sovereign-poses.png','assets/benchmark.json','docs/benchmark-decisions.jsonl.gz',
+    'assets/sovereign-poses.png','assets/wanderer-action-poses.png','assets/sovereign-action-poses.png',
+    'assets/fire-effects.png',
+    'assets/benchmark.json','docs/benchmark-decisions.jsonl.gz',
     'output/pdf/souls-boss-user-guide.pdf','docs/AUDIO.md','assets/audio/CREDITS.txt',
 ]
 

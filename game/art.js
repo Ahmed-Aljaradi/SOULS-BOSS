@@ -1,6 +1,7 @@
 import { activeBossCut, FLOOR, HEIGHT, WIDTH, moves } from './combat.js';
 import { clamp, rng } from './learning.js';
 import { poseSheets } from './poses.js';
+import { actionPoses } from './action-poses.js';
 import { FireArt, paintPlatforms } from './arena-art.js';
 
 const TAU = Math.PI * 2;
@@ -73,26 +74,26 @@ function playerFrame(e,time,stride,ending) {
   if (ending?.kind==='defeat') return select([14,29,7,15],ending.elapsed/.64);
   if (ending?.kind==='victory') return select([12,13,27],ending.elapsed/.46);
   if (e.hit && e.stun > .09) return select([14,29],1-e.hit/.145);
-  if (e.parryPose) return e.parryPose > .18 ? 13 : 12;
+  if (e.parryPose) return e.parryPose>.18 ? 13 : e.parryPose>.065 ? 'parryRecover' : 12;
   if (e.parry || e.block) return 12;
   const a=e.action;
-  if (a?.type==='dash') return select([8,4,7],a.t/.225);
+  if (a?.type==='dash') return a.t<.145 ? 8 : 'dashExit';
   if (a?.type==='heal') return select([0,24,26,25,24],a.t/.9);
   if (a?.spec) {
     const t=a.t-a.spec.wind;
     const strong=a.type!=='light';
     if (a.aerialAim === 'up') return t<0 ? 9 : t<a.spec.live ? 13 : 5;
     if (a.aerialAim === 'down') return t<0 ? 5 : t<a.spec.live ? 31 : 6;
-    if (t<0) return select(strong ? [12,9,30] : e.combo===1 ? [11,13,9] : [24,9],a.t/a.spec.wind);
+    if (t<0) return select(strong ? [12,9,30] : e.combo===1 ? [11,'slashReady',9] : [24,'slashReady',9],a.t/a.spec.wind);
     if (t<a.spec.live) return strong ? 31 : 10;
     if (strong) return select([31,11,12,24],(t-a.spec.live)/.23);
     return select(e.combo===2 ? [11,7,24] : [11,24],(t-a.spec.live)/.18);
   }
   if (!e.grounded) {
-    if (e.jumps===2 && e.rising > .09) return 5;
-    return e.vy>65 ? 4 : e.vy>-45 ? 5 : 6;
+    if (e.rising>.11) return e.jumps===2 && e.y>36 ? 'jumpTuck' : 'jumpRise';
+    return e.vy>65 ? 4 : e.vy>-45 ? 'jumpTuck' : 6;
   }
-  if (e.landed>.06) return 7;
+  if (e.landed>.04) return e.landed>.10 ? 7 : 'landRecover';
   if (e.turning>.05) return 28;
   if (Math.abs(e.vx)>25) return playerRun[Math.floor(stride/19)%playerRun.length];
   return idle(time,[0,24,25]);
@@ -101,8 +102,8 @@ function playerFrame(e,time,stride,ending) {
 function bossFrame(e,time,stride,ending) {
   if (ending?.kind==='victory') return select([13,30,14,15,31],ending.elapsed/.86);
   if (e.broken) return e.broken > 1.13 ? 13 : 14;
-  if (e.phaseTime) return select([13,30,28,29,24],1-e.phaseTime/(e.phase===3?.97:.79));
-  if (e.stun) return 13;
+  if (e.phaseTime) return select([13,30,'phaseGuard',28,29,24],1-e.phaseTime/(e.phase===3?.97:.79));
+  if (e.stun) return e.stun>.24 ? 'staggerBreak' : 13;
   const a=e.action;
   if (!a && e.hit) return 13;
   if (!a) return e.move ? bossWalk[Math.floor(stride/14)%bossWalk.length] : idle(time,[0,24,25]);
@@ -112,20 +113,20 @@ function bossFrame(e,time,stride,ending) {
   if (a.spec.guard) return select([0,12,12,12,24],a.t/(a.wind+a.spec.live+.22));
   if (a.spec.pose==='slam') {
     if (t<0) return a.spec.fire === 'leap' ? select([7,11,10,10],wind) : select([11,7,10,10],wind);
-    return select([8,11,6,24],t/.55);
+    return select([8,11,'swingRecover',6,24],t/.55);
   }
   if (a.spec.pose==='abyss' || a.spec.pose==='overhead') {
-    if (t<0) return select([24,4,7,28],wind);
-    return select([8,11,6,24],t/.52);
+    if (t<0) return select([24,'windLift',7,28,'fallingBlade'],wind);
+    return select([8,11,'swingRecover',6,24],t/.52);
   }
   if (a.spec.pose==='thrust') {
-    if (t<0) return select([24,12,26],wind);
+    if (t<0) return select([24,'thrustReady',26],wind);
     return select([9,27,6,24],t/.48);
   }
   if (t<0) return select([24,4,4,7],wind);
   if (activeBossCut(a)>=0) return 5;
   if (a.spec.cuts?.some(cut=>cut>t)) return (t+.1)% .34 < .17 ? 6 : 4;
-  return select([6,11,24],(t-(a.spec.cuts?.at(-1) ?? 0))/.56);
+  return select([6,'swingRecover',11,24],(t-(a.spec.cuts?.at(-1) ?? 0))/.56);
 }
 
 function frontSlices(bitmap) {
@@ -144,13 +145,18 @@ export class ArenaArt {
     this.element=element;
     this.ctx=element.getContext('2d',{alpha:false});
     this.back=image('assets/cathedral.webp');
-    this.sheets=Object.fromEntries(Object.entries(poseSheets).map(([key,sheet])=>[key,{...sheet,bitmap:image(sheet.path)}]));
-    this.imagesReady=Promise.all([this.back,...Object.values(this.sheets).map(sheet=>sheet.bitmap)].map(bitmap=>bitmap.decode()))
+    this.fireArt=new FireArt();
+    this.sheets=Object.fromEntries(Object.entries(poseSheets).map(([key,sheet])=>{
+      const action=actionPoses[key];
+      return [key,{...sheet,bitmap:image(sheet.path),action:action && {...action,bitmap:image(action.path)}}];
+    }));
+    const paintings=[this.back,...Object.values(this.sheets).flatMap(sheet=>
+      sheet.action ? [sheet.bitmap,sheet.action.bitmap] : [sheet.bitmap])];
+    this.imagesReady=Promise.all([this.fireArt.ready,...paintings.map(bitmap=>bitmap.decode())])
       .then(()=>{
-        this.backdrop=this.paintBackdrop();
+        this.paintBackdrop();
         this.resizeBackdrop();
       });
-    this.fireArt=new FireArt();
     this.fog=halo(610,85,'#8a82912c');
     this.shadow=halo(150,27,'#07040cd9');
     this.playerGlow=halo(220,180,'#6686a82e');
@@ -167,6 +173,7 @@ export class ArenaArt {
     this.visibleShots=[];
     this.slashes=new Map();
     this.shake=0;
+    this.parallax=0;
     this.motion={player:{x:0,stride:0,lean:0,stretch:0},boss:{x:0,stride:0,lean:0,stretch:0}};
     const random=rng(6178);
     this.dust=Array.from({length:64},()=>[random()*WIDTH,random()*HEIGHT,random()*1.9+.35,random()*23+6,random()]);
@@ -188,20 +195,40 @@ export class ArenaArt {
     while (this.particles.length) this.particlePool.push(this.particles.pop());
     while (this.bursts.length) this.burstPool.push(this.bursts.pop());
     this.shake=0;
+    this.parallax=0;
     for (const track of Object.values(this.motion)) track.x=track.stride=track.lean=track.stretch=0;
   }
 
   paintBackdrop() {
-    const backdrop=canvas(WIDTH,HEIGHT);
-    const ctx=backdrop.getContext('2d',{alpha:false});
-    ctx.drawImage(this.back,-23,0,WIDTH+46,HEIGHT);
-    ctx.globalAlpha=.60;
-    ctx.drawImage(this.moonGlow,843,37);
-    ctx.globalAlpha=1;
-    ctx.drawImage(frontSlices(this.back),-8,-1,WIDTH+16,HEIGHT+2);
-    ctx.drawImage(paintPlatforms(),0,0);
-    ctx.drawImage(vignette(),0,0);
-    return backdrop;
+    this.farLayer=canvas(WIDTH+46,HEIGHT);
+    const far=this.farLayer.getContext('2d',{alpha:false});
+    far.drawImage(this.back,0,0,WIDTH+46,HEIGHT);
+    far.globalAlpha=.60;
+    far.drawImage(this.moonGlow,866,37);
+    this.nearLayer=frontSlices(this.back);
+    this.arenaLayer=canvas(WIDTH,HEIGHT);
+    const arena=this.arenaLayer.getContext('2d');
+    arena.drawImage(this.farLayer,-23,0);
+    const seam=arena.createLinearGradient(0,FLOOR-115,0,FLOOR);
+    seam.addColorStop(0,'transparent');
+    seam.addColorStop(1,'#fff');
+    arena.globalCompositeOperation='destination-in';
+    ink(arena,0,0,WIDTH,HEIGHT,seam);
+    arena.globalCompositeOperation='source-over';
+    arena.drawImage(paintPlatforms(),0,0);
+    arena.drawImage(vignette(),0,0);
+    this.backdrop=canvas(WIDTH,HEIGHT);
+    this.drawLayers(this.backdrop.getContext('2d',{alpha:false}),0);
+  }
+
+  drawLayers(ctx, pan) {
+    ctx.drawImage(this.farLayer,-23-pan*.42,0);
+    const strip=228;
+    const end=WIDTH-strip;
+    const shift=-pan*1.17;
+    ctx.drawImage(this.nearLayer,0,0,strip,HEIGHT,shift-8,0,strip+8,HEIGHT);
+    ctx.drawImage(this.nearLayer,end,0,strip,HEIGHT,end+shift,0,strip+8,HEIGHT);
+    ctx.drawImage(this.arenaLayer,0,0);
   }
 
   resizeBackdrop() {
@@ -277,7 +304,9 @@ export class ArenaArt {
         ink(ctx,x,y,1.5+p*1.6,1+p*2,e.phase===3?'#ee784b9a':e.phase===2?'#d744648a':'#932f5879');
       }
     } else if (!boss && this.quality.glow) ctx.drawImage(this.playerGlow,e.x-115,feet-154);
-    const [x0,y0,w,h,ox,oy]=sheet.frames[index] ?? sheet.frames[0];
+    const action=sheet.action?.frames[index];
+    const bitmap=action ? sheet.action.bitmap : sheet.bitmap;
+    const [x0,y0,w,h,ox,oy]=action ?? sheet.frames[index] ?? sheet.frames[0];
     const committed=ending || e.hit || e.stun || e.parry || e.parryPose || e.action?.spec;
     const ease=1-Math.exp(-dt*21);
     const lean=committed || reduced ? 0 : clamp((e.vx||0)*(boss ? .00016 : .00023),-.09,.09);
@@ -293,15 +322,15 @@ export class ArenaArt {
     if (e.action?.type==='dash') {
       if (this.quality.trails===2) {
         ctx.globalAlpha=.15;
-        ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox-48/bodyScale,-oy,w,h);
+        ctx.drawImage(bitmap,x0,y0,w,h,-ox-48/bodyScale,-oy,w,h);
       }
       if (this.quality.trails) {
         ctx.globalAlpha=.25;
-        ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox-23/bodyScale,-oy,w,h);
+        ctx.drawImage(bitmap,x0,y0,w,h,-ox-23/bodyScale,-oy,w,h);
       }
     }
     ctx.globalAlpha=1;
-    ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox,-oy,w,h);
+    ctx.drawImage(bitmap,x0,y0,w,h,-ox,-oy,w,h);
     ctx.restore();
     if (!menu && e.hit) {
       ctx.globalAlpha=Math.min(.42,e.hit*2.2);
@@ -521,7 +550,12 @@ export class ArenaArt {
     }
     this.shake*=Math.pow(.014,dt);
     const camera=reduced?0:Math.sin(time*71)*this.shake*.40;
-    if (this.quality.scale===1 && this.backdrop) ctx.drawImage(this.backdrop,0,0);
+    if (fight && this.backdrop && !reduced) {
+      const focus=player.x*.68+boss.x*.32;
+      const target=clamp((focus-WIDTH/2)*.035,-18,18);
+      this.parallax=mix(this.parallax,target,1-Math.exp(-dt*6));
+      this.drawLayers(ctx,this.parallax+camera*.55);
+    } else if (this.quality.scale===1 && this.backdrop) ctx.drawImage(this.backdrop,0,0);
     else if (this.scaledBackdrop) {
       // Use a one-to-one blit at the render resolution, independent of CSS scaling.
       ctx.save();

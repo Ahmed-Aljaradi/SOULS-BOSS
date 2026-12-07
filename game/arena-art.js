@@ -70,52 +70,14 @@ export function paintPlatforms() {
   return layer;
 }
 
-function flameTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  const fill = ctx.createRadialGradient(63,80,2,63,75,61);
-  fill.addColorStop(0,'#fff6c9');
-  fill.addColorStop(.19,'#ffd576');
-  fill.addColorStop(.42,'#ff903ee8');
-  fill.addColorStop(.66,'#e94921b5');
-  fill.addColorStop(1,'#7c231000');
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.moveTo(50,126);
-  ctx.bezierCurveTo(7,107,30,75,42,68);
-  ctx.bezierCurveTo(38,91,53,80,47,56);
-  ctx.bezierCurveTo(44,39,64,24,70,5);
-  ctx.bezierCurveTo(88,51,70,57,83,77);
-  ctx.bezierCurveTo(92,73,92,61,92,58);
-  ctx.bezierCurveTo(116,89,107,110,81,124);
-  ctx.closePath();
-  ctx.fill();
-  return canvas;
-}
+// Flame, smoke and contact light share a transparent atlas, with gutters for linear filtering.
+const fireSheet = 'assets/fire-effects.png';
 
 export class FireArt {
   constructor() {
-    this.flame = flameTexture();
-    this.smoke = document.createElement('canvas');
-    this.smoke.width = this.smoke.height = 64;
-    const ctx = this.smoke.getContext('2d');
-    const shade = ctx.createRadialGradient(32,32,3,32,32,31);
-    shade.addColorStop(0,'#51424bb0');
-    shade.addColorStop(1,'#30243400');
-    ctx.fillStyle = shade;
-    ctx.fillRect(0,0,64,64);
-    this.firelight=document.createElement('canvas');
-    this.firelight.width=128;
-    this.firelight.height=24;
-    const glow=this.firelight.getContext('2d');
-    glow.scale(1,24/128);
-    const heat=glow.createRadialGradient(64,64,0,64,64,64);
-    heat.addColorStop(0,'#ff955cac');
-    heat.addColorStop(.46,'#c7474961');
-    heat.addColorStop(1,'#84262900');
-    glow.fillStyle=heat;
-    glow.fillRect(0,0,128,128);
+    this.bitmap = new Image();
+    this.bitmap.src = fireSheet;
+    this.ready = this.bitmap.decode();
   }
 
   tongues(ctx,x,y,width,height,time,alpha,detail,quality) {
@@ -129,7 +91,7 @@ export class FireArt {
     for (let i=0; i<count; i++) {
       const p=i/(count-1)-.5;
       const h=height*(.54+.37*Math.cos(p*2.2)+.16*Math.sin(flicker+i*3.7));
-      ctx.drawImage(this.flame,x+p*width-tongue/2+5*Math.sin(i+sway),y-h+6,tongue,h+9);
+      ctx.drawImage(this.bitmap,0,0,128,128,x+p*width-tongue/2+5*Math.sin(i+sway),y-h+6,tongue,h+9);
     }
     ctx.restore();
   }
@@ -212,7 +174,7 @@ export class FireArt {
           const height = h.kind==='meteor' ? Math.max(58,h.height*(1-age)) : h.height;
           if (quality.glow) {
             ctx.globalAlpha=.63*(1-age*.72);
-            ctx.drawImage(this.firelight,h.x-h.half*1.5,base-13,h.half*3,29);
+            ctx.drawImage(this.bitmap,130,66,126,24,h.x-h.half*1.5,base-13,h.half*3,29);
             ctx.globalAlpha=1;
           }
           if (quality.smoke) {
@@ -221,7 +183,7 @@ export class FireArt {
             const size = 64+age*72;
             for (let i=0; i<quality.smoke; i++) {
               const spread = h.half*(i-(quality.smoke-1)/2)+21*Math.sin(time*4+i);
-              ctx.drawImage(this.smoke,h.x+spread-size/2,base-37-height*.45-age*63,size,size*.78);
+              ctx.drawImage(this.bitmap,130,0,64,64,h.x+spread-size/2,base-37-height*.45-age*63,size,size*.78);
             }
             ctx.restore();
           }

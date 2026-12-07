@@ -1,19 +1,19 @@
 # Art and animation
 
-Canvas 2D renders two original character atlases and the painted cathedral. Built-in ImageGen generated the source paintings. The game ships 32 transparent, registered body poses per fighter, including separate eight-frame locomotion cycles. A fixed floor pivot keeps the feet registered. Movement distance advances the locomotion cycles, and the combat clock selects the attack pose at contact. The renderer interpolates actor positions between 60 Hz simulation ticks. Hitboxes use independent game-world bounds. The arena pairs a painted background with offset foreground layers, subtle fog, and live particles.
+Canvas 2D combines original hand-painted-style artwork from ImageGen with fixed-tick combat. Each fighter has 38 transparent PNG cels across a base and supplemental atlas, including an eight-frame locomotion cycle. A registered body and ground pivot anchors each sprite. Movement distance advances locomotion, and the combat clock selects the contact drawing at impact. Actor positions interpolate between 60 Hz simulation ticks. Hitboxes use independent game-world bounds.
 
-The poses are illustrated key frames. Some transitions, including shorter defensive poses, reuse frames and play at their authored cadence. Rendered movement targets 60 Hz and depends on the browser and hardware.
+The supplemental Wanderer sheet supplies the jump rise and tuck, landing recovery, dash exit, attack preparation, and parry follow-through cels. The supplemental Sovereign sheet supplies wind-up, downstroke, recovery, thrust preparation, phase guard, and stagger cels. Both sheets were generated using the respective original SOULS BOSS atlas as a character-design reference. `scripts/pack-action-art.py` assigns the pivots, clears residual background alpha, and exports the transparent atlases. The effects atlas contains the game's flame, smoke, and warm contact light.
 
 ## Design references
 
-- Team Cherry’s PNG sprites and soft translucent lighting informed the choice of painted atlases and simple layers. [Unity case study](https://unity.com/made-with-unity/hollow-knight)
+- Team Cherry’s traditional 2D animation and painted parallax backgrounds informed the cel and background-layer workflow. [Team Cherry interview](https://www.nintendo.com/au/news-and-articles/the-metamorphosis-of-hollow-knight-with-team-cherry-aussie-developer-interview/)
 - Buffered inputs, short coyote time and variable jump tuning followed the movement techniques described by Maddy Thorson. [Celeste & Forgiveness](https://maddythorson.medium.com/celeste-forgiveness-31e4a40399f1)
 - Packed frames, separate collision shapes, and fixed-tick interpolation follow the techniques illustrated in the Godot documentation. [Sprite animation](https://docs.godotengine.org/en/stable/tutorials/2d/2d_sprite_animation.html) · [Physics interpolation](https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/physics_interpolation_introduction.html)
 - Timed deflection, posture and a proximity-based counter were tuned for this game. [Activision’s explanation of deflection and posture](https://support.activision.com/content/atvi/support/web/en/sekiro/articles/sekiro-shadows-die-twice-game-mechanics.html)
 
 ## Cathedral platforms and fire
 
-The west ledge, elevated choir platform, and east ledge use cached Canvas masonry with broken edges, seams, and carved Gothic details. The simulation and renderer share each surface's position. Jumping and dashed movement keep the camera fixed on the full arena, with brief impact shake when reduced motion is off.
+The west ledge, elevated choir platform, and east ledge use cached Canvas masonry with broken edges, seams, and carved Gothic details. The distant cathedral and the near pillars pan at different speeds with the fighters' positions. The floor and ledges stay fixed to their simulation coordinates. Reduced Motion uses a static composite.
 
 Floor sigils, falling-fragment columns, and projectile paths show where hazards will become active. A solid sword tell identifies Burning Sword and Flame Counter as parryable. Layered flame shapes, drifting smoke, sparks, warm lighting, and distinct ignition and impact sounds accompany the damage windows. Fire impacts and phase changes reuse the combat event stream for audiovisual timing.
 
