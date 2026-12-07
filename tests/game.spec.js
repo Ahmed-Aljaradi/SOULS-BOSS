@@ -235,6 +235,8 @@ test('graphics quality persists and reports rendered frames during fire-heavy co
 
 
 test('desktop menus remain clickable at normal and enlarged viewport equivalents',async({page})=>{
+  // Keep the browser at each test viewport when combat starts.
+  await page.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));
   for (const {width,height} of [{width:1920,height:1080},{width:1280,height:720},{width:1024,height:576},{width:853,height:480}]) {
     await page.setViewportSize({width,height});
     await page.goto('./');
