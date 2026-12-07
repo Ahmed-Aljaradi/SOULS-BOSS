@@ -24,9 +24,42 @@ jobs:
         with:
           name: browser-test-results
           path: test-results/
-  deploy:
+  build-pages:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - name: Assemble static web build
+        run: |
+          mkdir -p web/docs web/output/pdf
+          cp index.html style.css web/
+          cp -r game assets web/
+          cp docs/benchmark-decisions.jsonl.gz web/docs/
+          cp output/pdf/souls-boss-user-guide.pdf web/output/pdf/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+      - name: Wait for the Pages artifact to be available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..10}; do
+            if [ "$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              -f name=github-pages --jq 'any(.artifacts[]; .expired == false)')" = true ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The uploaded Pages artifact did not become visible in GitHub Actions."
+          exit 1
+  deploy:
+    needs: build-pages
     runs-on: ubuntu-latest
     outputs:
       page_url: ${{ steps.publish.outputs.page_url }}
@@ -41,18 +74,6 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/configure-pages@v5
-      - name: Assemble static web build
-        run: |
-          mkdir -p web/docs web/output/pdf
-          cp index.html style.css web/
-          cp -r game assets web/
-          cp docs/benchmark-decisions.jsonl.gz web/docs/
-          cp output/pdf/souls-boss-user-guide.pdf web/output/pdf/
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: web
       - uses: actions/deploy-pages@v4
         id: publish
   verify-live:
@@ -75,6 +96,10 @@ jobs:
           cmp /tmp/souls-boss-guide.pdf output/pdf/souls-boss-user-guide.pdf
           curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 "$site/docs/benchmark-decisions.jsonl.gz" -o /tmp/souls-boss-decisions.jsonl.gz
           cmp /tmp/souls-boss-decisions.jsonl.gz docs/benchmark-decisions.jsonl.gz
+          for asset in wanderer-action-poses.png sovereign-action-poses.png fire-effects.png; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 "$site/assets/$asset" -o "/tmp/$asset"
+            cmp "/tmp/$asset" "assets/$asset"
+          done
       - run: npm run test:browser
       - uses: actions/upload-artifact@v4
         if: failure()
