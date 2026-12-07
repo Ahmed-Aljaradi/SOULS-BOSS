@@ -58,6 +58,10 @@ test('a standard DualShock layout plays the duel with separate guard and parry b
   expect((await inspect()).x).toBe(before.x);
   await page.evaluate(()=>{window.testPad.axes[0]=-.85;});
   await advance(190);
+  const moving=await inspect();
+  await page.evaluate(()=>{window.testPad.axes[0]=-.22;});
+  await advance(100);
+  expect((await inspect()).x).toBeLessThan(moving.x);
   await page.evaluate(()=>{window.testPad.axes[0]=0;});
   await advance(75);
   expect((await inspect()).x).toBeLessThan(before.x-28);
@@ -77,9 +81,13 @@ test('a standard DualShock layout plays the duel with separate guard and parry b
   await button(0,false);
   await advance(1000);
   expect((await inspect()).platform).toBe('west');
+  await page.evaluate(async()=>{const {fight}=await import('./game/app.js'); fight.freeze=.14;});
   await button(13,true);
-  await tap(0);
+  await button(0,true);
+  await advance(34);
+  await button(0,false);
   await button(13,false);
+  await advance(155);
   expect((await inspect()).platform).toBeUndefined();
   await advance(480);
   expect((await inspect()).y).toBe(0);

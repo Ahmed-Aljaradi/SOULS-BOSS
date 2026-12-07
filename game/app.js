@@ -39,6 +39,10 @@ let level = 1, build = {}, seed = 1, accumulator = 0, ticker = 0, visualTime = 0
 let feedback = '', feedbackUntil = 0, lastFocus;
 const held = (...codes) => codes.some(code => keys.has(code));
 const pressed = (...codes) => codes.some(code => just.has(code));
+const keyboardAim = () => Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'));
+const keyboardMove = () => held('KeyA') && held('KeyD') ? lastDirection :
+  Number(held('KeyD'))-Number(held('KeyA'));
+let lastDirection=0, jumpDrop=false, lightAim=0, heavyAim=0, dashDirection=0;
 
 function save() {
   preferences.model = model.save();
@@ -326,15 +330,20 @@ function react(event) {
 function input() {
   const pad = gamepad.combat();
   const keyboardBlock = held('KeyL','Mouse2');
-  const keyboardAim = Number(held('ArrowUp','KeyW'))-Number(held('ArrowDown','KeyS'));
-  const aim = keyboardAim || pad.aim;
+  const jump=pressed('Space');
+  const dash=pressed('ShiftLeft');
+  const light=pressed('KeyJ','Mouse0');
+  const heavy=pressed('KeyK');
   const controls = {
-    move:Number(held('KeyD'))-Number(held('KeyA')) || pad.move,
+    move:keyboardMove() || pad.move,
     block:keyboardBlock || pad.block, guardOnly:pad.block && !keyboardBlock,
     parry:pressed('KeyL','Mouse2') || pad.parry,
-    jump:pressed('Space') || pad.jump, jumpHeld:held('Space') || pad.jumpHeld,
-    drop:held('ArrowDown','KeyS') || (!keyboardAim && pad.drop), aim, light:pressed('KeyJ','Mouse0') || pad.light, heavy:pressed('KeyK') || pad.heavy,
-    dash:pressed('ShiftLeft') || pad.dash, heal:pressed('KeyQ') || pad.heal
+    jump:jump || pad.jump, jumpHeld:held('Space') || pad.jumpHeld,
+    drop:jump ? jumpDrop : pad.drop || (pad.jump && keyboardAim()<0),
+    aim:heavy ? heavyAim : pad.heavy ? pad.aim : light ? lightAim : pad.aim,
+    light:light || pad.light, heavy:heavy || pad.heavy,
+    dash:dash || pad.dash, dashDirection:(dash ? dashDirection : pad.dashDirection) || undefined,
+    heal:pressed('KeyQ') || pad.heal
   };
   just.clear();
   return controls;
@@ -508,6 +517,11 @@ window.addEventListener('keydown',event => {
     event.preventDefault();
     keys.add(event.code);
     just.add(event.code);
+    if (event.code==='KeyA' || event.code==='KeyD') lastDirection=event.code==='KeyA' ? -1 : 1;
+    if (event.code==='Space') jumpDrop=keyboardAim()<0;
+    if (event.code==='KeyJ') lightAim=keyboardAim();
+    if (event.code==='KeyK') heavyAim=keyboardAim();
+    if (event.code==='ShiftLeft') dashDirection=keyboardMove();
   }
 });
 window.addEventListener('keyup',event=>keys.delete(event.code));
@@ -516,6 +530,7 @@ stage.addEventListener('pointerdown',event => {
   event.preventDefault();
   keys.add('Mouse'+event.button);
   just.add('Mouse'+event.button);
+  if (event.button===0) lightAim=keyboardAim();
 });
 window.addEventListener('pointerup',event=>keys.delete('Mouse'+event.button));
 stage.addEventListener('contextmenu',event=>event.preventDefault());

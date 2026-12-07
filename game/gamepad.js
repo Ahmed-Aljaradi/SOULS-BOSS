@@ -3,7 +3,10 @@ export const buttons = Object.freeze({
   share:8, options:9, up:12, down:13, left:14, right:15
 });
 
-const axis = (value, threshold) => Math.abs(value) >= threshold ? Math.sign(value) : 0;
+function directionOf(value, previous, enter, exit) {
+  const direction=Math.sign(value);
+  return Math.abs(value) >= (direction===previous ? exit : enter) ? direction : 0;
+}
 
 export class GamepadInput {
   constructor() {
@@ -26,7 +29,9 @@ export class GamepadInput {
     const id = pad ? pad.index+':'+pad.id : null;
     if (id !== this.id) {
       this.id = id;
-      this.held = this.pending = 0;
+      this.held = 0;
+      this.clear();
+      this.x = this.y = 0;
       this.direction = '';
     }
     this.connected = Boolean(pad);
@@ -41,8 +46,8 @@ export class GamepadInput {
     }
     this.pressed = this.suppressEdges ? 0 : this.held & ~previous;
     this.suppressEdges = false;
-    this.x = axis(pad?.axes[0],.31);
-    this.y = axis(pad?.axes[1],.46);
+    this.x = directionOf(pad?.axes[0],this.x,.28,.18);
+    this.y = directionOf(pad?.axes[1],this.y,.43,.31);
   }
 
   down(button) {
@@ -55,10 +60,18 @@ export class GamepadInput {
 
   enqueueCombat() {
     this.pending |= this.pressed;
+    const move=Number(this.down(buttons.right))-Number(this.down(buttons.left)) || this.x;
+    const aim=Number(this.down(buttons.up))-Number(this.down(buttons.down)) || -this.y;
+    if (this.hit(buttons.cross)) this.jumpDrop=aim<0;
+    if (this.hit(buttons.circle)) this.dashDirection=move;
+    if (this.hit(buttons.r1)) this.lightAim=aim;
+    if (this.hit(buttons.r2)) this.heavyAim=aim;
   }
 
   clear() {
     this.pending = 0;
+    this.jumpDrop = false;
+    this.dashDirection = this.lightAim = this.heavyAim = 0;
   }
 
   blur() {
@@ -71,7 +84,8 @@ export class GamepadInput {
     const move = Number(this.down(buttons.right))-Number(this.down(buttons.left)) || this.x;
     const aim = Number(this.down(buttons.up))-Number(this.down(buttons.down)) || -this.y;
     const result = {
-      move, aim, drop:aim < 0,
+      move, aim:tap(buttons.r2) ? this.heavyAim : tap(buttons.r1) ? this.lightAim : aim,
+      drop:tap(buttons.cross) && this.jumpDrop, dashDirection:this.dashDirection,
       block:this.down(buttons.l1), parry:tap(buttons.l2),
       jump:tap(buttons.cross), jumpHeld:this.down(buttons.cross),
       light:tap(buttons.r1), heavy:tap(buttons.r2),

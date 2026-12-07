@@ -291,12 +291,14 @@ test('browser combat supports keyboard platform drops, aerial strikes and every 
   expect((await terrain()).platform).toBe('west');
   await page.keyboard.down('ArrowDown');
   await page.keyboard.press('Space');
+  await page.keyboard.up('ArrowDown');
   await page.clock.runFor(32);
   expect((await terrain()).platform).toBeUndefined();
+  await page.keyboard.down('ArrowDown');
   await page.keyboard.press('KeyJ');
+  await page.keyboard.up('ArrowDown');
   await page.clock.runFor(32);
   expect((await terrain()).aim).toBe('down');
-  await page.keyboard.up('ArrowDown');
   await page.clock.runFor(510);
   expect((await terrain()).y).toBe(0);
   for (const [hp,phase] of [[.65,'Infernal Sovereign'],[.29,'Abyssal Wrath']]) {

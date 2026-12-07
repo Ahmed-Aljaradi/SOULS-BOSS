@@ -181,7 +181,7 @@ export class Fight {
     } else if (input.jump) p.jumpBuffer = timings.jumpBuffer;
     if (input.dash) {
       p.dashBuffer = timings.dashBuffer;
-      p.dashDir = input.move || 0;
+      p.dashDir = input.dashDirection ?? (input.move || 0);
     }
     const guard = Boolean(input.block);
     if ((input.parry || (guard && !p.guardHeld && !input.guardOnly)) && !p.parryCooldown && !p.parry) {
