@@ -105,6 +105,17 @@ export class FireArt {
     shade.addColorStop(1,'#30243400');
     ctx.fillStyle = shade;
     ctx.fillRect(0,0,64,64);
+    this.firelight=document.createElement('canvas');
+    this.firelight.width=128;
+    this.firelight.height=24;
+    const glow=this.firelight.getContext('2d');
+    glow.scale(1,24/128);
+    const heat=glow.createRadialGradient(64,64,0,64,64,64);
+    heat.addColorStop(0,'#ff955cac');
+    heat.addColorStop(.46,'#c7474961');
+    heat.addColorStop(1,'#84262900');
+    glow.fillStyle=heat;
+    glow.fillRect(0,0,128,128);
   }
 
   tongues(ctx,x,y,width,height,time,alpha,detail,quality) {
@@ -199,6 +210,11 @@ export class FireArt {
         } else if (h.age < h.delay+h.duration) {
           const age = (h.age-h.delay)/h.duration;
           const height = h.kind==='meteor' ? Math.max(58,h.height*(1-age)) : h.height;
+          if (quality.glow) {
+            ctx.globalAlpha=.63*(1-age*.72);
+            ctx.drawImage(this.firelight,h.x-h.half*1.5,base-13,h.half*3,29);
+            ctx.globalAlpha=1;
+          }
           if (quality.smoke) {
             ctx.save();
             ctx.globalAlpha = .19 + age*.35;

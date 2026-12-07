@@ -19,7 +19,8 @@ export function readAudioSettings(saved, legacyMaster) {
 
 const battleFiles = ['guardian', 'infernal', 'wrath'];
 const loopLength = 32;
-const stemMix = [[.90,0,0], [.84,.73,0], [.77,.76,.77]];
+const stemMix = [[.90,0,0], [.84,.73,0], [.69,.81,.82]];
+const crowdedCues = new Set(['footPlayer','footBoss','fireCast','fireImpact','fireTell']);
 const effects = {
   footBoss:'armoredStep', jump:'jump', doubleJump:'doubleJump', land:'land', drop:'step',
   dash:'dash', swordMiss:'miss', bossHit:'hit', playerHit:'hurt', parryFail:'failedParry', parry:'parry',
@@ -68,6 +69,7 @@ export class Sound {
     this.voices = new Map();
     this.sessions = {menu:null,battle:null,ambient:null,stinger:null};
     this.lastVariant = new Map();
+    this.recentCues = new Map();
     this.embedded = null;
     if (document.location.protocol !== 'file:') this.essential = this.fetchTrack('effects');
   }
@@ -178,6 +180,7 @@ export class Sound {
     this.scene = 'battle';
     this.phase = 1;
     this.steps = null;
+    this.recentCues.clear();
     if (!this.context) return;
     const now = this.context.currentTime;
     this.introUntil = now+4.15;
@@ -255,7 +258,8 @@ export class Sound {
     const t = this.context.currentTime;
     const { menu, battle, ambient } = this.sessions;
     if (menu?.gain) ramp(menu.gain.gain,this.scene==='lab'?.39:.64,t,seconds);
-    if (ambient?.gain) ramp(ambient.gain.gain,this.paused ? .47 : this.scene==='defeat' ? .035 : this.scene==='ending' ? .26 : .69,t,seconds);
+    if (ambient?.gain) ramp(ambient.gain.gain,this.paused ? .47 : this.scene==='defeat' ? .035 :
+      this.scene==='ending' ? .26 : this.scene==='battle' ? .59 : .69,t,seconds);
     if (battle?.gain) {
       const intro = (this.introUntil ?? 0)>t+seconds;
       ramp(battle.gain.gain,this.paused ? .20 : intro ? .39 : .87,t,seconds);
@@ -346,8 +350,9 @@ export class Sound {
     const foot = event.type.startsWith('foot') || event.type==='drop';
     if (!this.effectsBuffer || !choices || c.state !== 'running' || document.hidden || (this.paused && foot)) return;
     if (this.voices.size >= (foot ? 12 : 24)) return;
-    const last = this.lastVariant.get(cue) ?? -1;
-    const index = choices.length===1 ? 0 : (last+1+Math.floor(Math.random()*(choices.length-1)))%choices.length;
+    const last = this.lastVariant.get(cue);
+    const index = choices.length===1 ? 0 : last===undefined ? Math.floor(Math.random()*choices.length) :
+      (last+1+Math.floor(Math.random()*(choices.length-1)))%choices.length;
     this.lastVariant.set(cue,index);
     const [offset,duration,volume] = choices[index];
     const source = c.createBufferSource();
@@ -356,7 +361,11 @@ export class Sound {
     const pitch = (foot ? .13 : .065)*(Math.random()-.5);
     source.buffer = this.effectsBuffer;
     source.playbackRate.value = 1+pitch;
-    gain.gain.value = volume;
+    const now=c.currentTime;
+    const recent=this.recentCues.get(event.type) ?? -Infinity;
+    const crowded=crowdedCues.has(event.type);
+    if (crowded) this.recentCues.set(event.type,now);
+    gain.gain.value = volume*(crowded && now-recent<.11 ? .55 : 1);
     pan.pan.value = Number.isFinite(event.x) ? Math.max(-.68,Math.min(.68,(event.x-720)/690)) : 0;
     source.connect(gain).connect(pan).connect(this.soundEffects);
     if (!foot) pan.connect(this.room);
@@ -367,7 +376,7 @@ export class Sound {
       gain.disconnect();
       pan.disconnect();
     },{once:true});
-    source.start(c.currentTime,offset,duration);
+    source.start(now,offset,duration);
   }
 
   motion(fight) {

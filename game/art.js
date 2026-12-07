@@ -23,7 +23,7 @@ const particleStyles = {
   fireTell:['#ed8854',18],fireCast:['#ff9a56',18],fireImpact:['#ffc065',42],
   drop:['#c8afaa',9],heal:['#ead08c',22],victory:['#e9b574',82],defeat:['#d06375',31]
 };
-const burstTypes = new Set(['swing','bossSwing','shock','parry','postureBreak','critical','phase','fireImpact']);
+const burstTypes = new Set(['swing','bossSwing','shock','parry','deflect','postureBreak','critical','phase','fireImpact','victory','defeat']);
 const restingPlayer = {x:715,y:0,vx:0,grounded:true,facing:1};
 const restingBoss = {x:1062,y:0,facing:-1,phase:1};
 
@@ -167,7 +167,7 @@ export class ArenaArt {
     this.visibleShots=[];
     this.slashes=new Map();
     this.shake=0;
-    this.motion={player:{x:0,stride:0},boss:{x:0,stride:0}};
+    this.motion={player:{x:0,stride:0,lean:0,stretch:0},boss:{x:0,stride:0,lean:0,stretch:0}};
     const random=rng(6178);
     this.dust=Array.from({length:64},()=>[random()*WIDTH,random()*HEIGHT,random()*1.9+.35,random()*23+6,random()]);
     this.setQuality('ultra');
@@ -188,7 +188,7 @@ export class ArenaArt {
     while (this.particles.length) this.particlePool.push(this.particles.pop());
     while (this.bursts.length) this.burstPool.push(this.bursts.pop());
     this.shake=0;
-    this.motion.player.x=this.motion.player.stride=this.motion.boss.x=this.motion.boss.stride=0;
+    for (const track of Object.values(this.motion)) track.x=track.stride=track.lean=track.stretch=0;
   }
 
   paintBackdrop() {
@@ -216,8 +216,9 @@ export class ArenaArt {
 
   add(event) {
     const {type,x,y,dir,name,reach,combo,heavy,fire,aim,half}=event;
-    if (burstTypes.has(type)) {
-      const max = type==='shock' ? .36 : type==='swing'||type==='bossSwing' ? .20 : .44;
+    if (burstTypes.has(type) || (type==='bossHit' && heavy)) {
+      const max = type==='victory'||type==='defeat' ? .92 : type==='deflect' ? .19 :
+        type==='shock' ? .36 : type==='swing'||type==='bossSwing' ? .20 : .44;
       this.bursts.push(Object.assign(this.burstPool.pop() ?? {},
         {type,x,y,dir,name,reach,combo,heavy,fire,aim,half,life:max,max}));
     }
@@ -241,12 +242,13 @@ export class ArenaArt {
       particle.gravity=dust?34:266;
       this.particles.push(particle);
     }
-    if (['bossHit','playerHit','parry','critical','postureBreak','shock'].includes(event.type)) {
-      this.shake=event.type==='critical'?9:event.type==='parry'?7:event.heavy || event.type==='shock'?6:3;
+    if (['bossHit','playerHit','parry','critical','postureBreak','shock','fireImpact'].includes(type)) {
+      const impulse=type==='critical' ? 9 : type==='parry' ? 7 : heavy || type==='shock' ? 6 : 3;
+      this.shake=Math.max(this.shake,impulse);
     }
   }
 
-  sprite(e, key, t, ending, menu) {
+  sprite(e, key, t, ending, menu, dt, reduced) {
     const ctx=this.ctx;
     const sheet=this.sheets[key];
     if (!sheet.bitmap.complete || !sheet.bitmap.naturalWidth) return;
@@ -259,24 +261,35 @@ export class ArenaArt {
     const feet=FLOOR-e.y;
     const footing=boss ? (e.action?.landingY === e.y ? e.y : 0) : e.platform?.y ?? 0;
     const bodyScale=boss?1:.97;
-    ctx.globalAlpha=1-Math.max(0,e.y-footing)/460;
-    ctx.drawImage(this.shadow,e.x-(boss?76:51),FLOOR-footing-12,boss?152:102,22);
+    const elevation=Math.max(0,e.y-footing);
+    const shadowWidth=(boss?152:102)*(1+Math.min(.20,elevation/820));
+    ctx.globalAlpha=Math.max(.24,1-elevation/460);
+    ctx.drawImage(this.shadow,e.x-shadowWidth/2,FLOOR-footing-12,shadowWidth,22);
     ctx.globalAlpha=1;
     if (boss && !ending && this.quality.glow) {
-      ctx.globalAlpha=e.phase===2?.85:.42;
+      ctx.globalAlpha=e.phase===3?.96:e.phase===2?.85:.42;
       ctx.drawImage(this.bossGlow,e.x-175,feet-252);
       ctx.globalAlpha=1;
       for(let i=0;i<9;i++){
         const p=(t*.34+i*.13)%1;
         const x=e.x+Math.cos(i*9+t*.8)*(38+p*62);
         const y=feet-19-191*p;
-        ink(ctx,x,y,1.5+p*1.6,1+p*2,e.phase===2?'#d744648a':'#932f5879');
+        ink(ctx,x,y,1.5+p*1.6,1+p*2,e.phase===3?'#ee784b9a':e.phase===2?'#d744648a':'#932f5879');
       }
     } else if (!boss && this.quality.glow) ctx.drawImage(this.playerGlow,e.x-115,feet-154);
     const [x0,y0,w,h,ox,oy]=sheet.frames[index] ?? sheet.frames[0];
+    const committed=ending || e.hit || e.stun || e.parry || e.parryPose || e.action?.spec;
+    const ease=1-Math.exp(-dt*21);
+    const lean=committed || reduced ? 0 : clamp((e.vx||0)*(boss ? .00016 : .00023),-.09,.09);
+    const stretch=committed || reduced || boss ? 0 : e.landed ? -.075*e.landed/.16 :
+      clamp((e.vy||0)/13000,-.035,.043);
+    track.lean=mix(track.lean,lean,ease);
+    track.stretch=mix(track.stretch,stretch,ease);
     ctx.save();
     ctx.translate(e.x,feet);
-    ctx.scale(e.facing*bodyScale,bodyScale);
+    if (!reduced && track.lean) ctx.rotate(track.lean);
+    const squash=reduced?0:track.stretch;
+    ctx.scale(e.facing*bodyScale*(1-squash*.56),bodyScale*(1+squash));
     if (e.action?.type==='dash') {
       if (this.quality.trails===2) {
         ctx.globalAlpha=.15;
@@ -338,11 +351,12 @@ export class ArenaArt {
     const ctx=this.ctx;
     const {type,name,dir=1,reach,combo,heavy}=burst;
     const boss=type==='bossSwing';
-    const tall=heavy || moves[name]?.pose==='overhead';
-    const key=reach+':'+Number(Boolean(tall))+':'+(combo??0)+':'+(burst.fire?2:boss?1:0);
+    const pose=moves[name]?.pose;
+    const shape=pose==='thrust' ? 'thrust' : heavy || pose==='overhead' ? 'overhead' : 'arc';
+    const key=reach+':'+shape+':'+(combo??0)+':'+(burst.fire?2:boss?1:0);
     let image=this.slashes.get(key);
     if (!image) {
-      image=this.paintSlash(reach,combo,tall,boss,burst.fire);
+      image=this.paintSlash(reach,combo,shape,boss,burst.fire);
       this.slashes.set(key,image);
     }
     ctx.save();
@@ -354,10 +368,12 @@ export class ArenaArt {
     ctx.restore();
   }
 
-  paintSlash(reach,combo,tall,boss,fire) {
+  paintSlash(reach,combo,shape,boss,fire) {
     const image=canvas(Math.ceil(reach)+52,184);
     const ctx=image.getContext('2d');
     ctx.translate(48,184);
+    const tall=shape==='overhead';
+    const thrust=shape==='thrust';
     const h=tall?154:95+((combo||0)*5);
     const y=tall?85:65;
     const ribbon=ctx.createLinearGradient(-40,-h,reach*.98,-y);
@@ -366,14 +382,26 @@ export class ArenaArt {
     ribbon.addColorStop(.82,fire?'#ff8b40df':boss?'#ed777db6':'#bdeeffbf');
     ribbon.addColorStop(1,fire?'#fff0b9':boss?'#ffc19d88':'#effaff8a');
     ctx.beginPath();
-    ctx.moveTo(-46,-h*.64);
-    ctx.bezierCurveTo(reach*.22,-h-24,reach*.77,-h,reach,-y);
-    ctx.bezierCurveTo(reach*.74,-y-19,reach*.18,-h+18,-46,-h*.64);
+    if (thrust) {
+      ctx.moveTo(0,-y-13);
+      ctx.quadraticCurveTo(reach*.64,-y-15,reach,-y);
+      ctx.quadraticCurveTo(reach*.62,-y+10,0,-y+4);
+      ctx.closePath();
+    } else {
+      ctx.moveTo(-46,-h*.64);
+      ctx.bezierCurveTo(reach*.22,-h-24,reach*.77,-h,reach,-y);
+      ctx.bezierCurveTo(reach*.74,-y-19,reach*.18,-h+18,-46,-h*.64);
+    }
     ctx.fillStyle=ribbon;
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(reach*.14,-h-3);
-    ctx.quadraticCurveTo(reach*.76,-h-13,reach,-y);
+    if (thrust) {
+      ctx.moveTo(reach*.32,-y-2);
+      ctx.lineTo(reach,-y);
+    } else {
+      ctx.moveTo(reach*.14,-h-3);
+      ctx.quadraticCurveTo(reach*.76,-h-13,reach,-y);
+    }
     ctx.strokeStyle=fire?'#ffcf8e':boss?'#ffc1b69e':'#eafaffba';
     ctx.lineWidth=tall?2:1.3;
     ctx.stroke();
@@ -390,6 +418,20 @@ export class ArenaArt {
       return;
     }
     const y=FLOOR-b.y;
+    if (b.type==='victory'||b.type==='defeat') {
+      const size=82+155*age;
+      ctx.globalAlpha=(1-age)*(reduced?.28:.60);
+      ctx.drawImage(b.type==='victory'?this.clashGlow:this.bossGlow,b.x-size,y-size,size*2,size*2);
+      ctx.globalAlpha=1;
+      return;
+    }
+    if (b.type==='deflect'||b.type==='bossHit') {
+      const size=22+68*age;
+      ctx.globalAlpha=(1-age)*(reduced?.36:.8);
+      ctx.drawImage(this.clashGlow,b.x-size,y-size,size*2,size*2);
+      ctx.globalAlpha=1;
+      return;
+    }
     const circular=['parry','critical','postureBreak','phase'].includes(b.type);
     ctx.save();
     ctx.globalAlpha=(1-age)*(reduced?.56:1);
@@ -409,6 +451,12 @@ export class ArenaArt {
       const half=b.type==='parry'?145:166;
       ctx.drawImage(this.clashGlow,b.x-half,y-half,2*half,2*half);
       if(b.type==='parry') {
+        const flash=Math.max(0,1-age*4);
+        if (flash) {
+          ctx.globalAlpha=flash*(reduced?.45:.9);
+          ctx.drawImage(this.clashGlow,b.x-76,y-76,152,152);
+        }
+        ctx.globalAlpha=(1-age)*(reduced?.45:.82);
         const span=(1-age)*92;
         stroke(ctx,[[b.x-span,y+span*.46],[b.x,y],[b.x+span,y-span*.46]],'#ffe9bc',2.8);
         stroke(ctx,[[b.x-span*.38,y-span*.55],[b.x,y],[b.x+span*.38,y+span*.55]],'#fff6d7',1.9);
@@ -472,7 +520,7 @@ export class ArenaArt {
       }
     }
     this.shake*=Math.pow(.014,dt);
-    const camera=reduced?0:Math.sin(time*101)*this.shake*.40;
+    const camera=reduced?0:Math.sin(time*71)*this.shake*.40;
     if (this.quality.scale===1 && this.backdrop) ctx.drawImage(this.backdrop,0,0);
     else if (this.scaledBackdrop) {
       // Use a one-to-one blit at the render resolution, independent of CSS scaling.
@@ -511,8 +559,9 @@ export class ArenaArt {
       }
     }
     if (fight||menu) {
-      this.sprite(boss,'boss',time,ending,menu);
-      this.sprite(player,'player',time,ending,menu);
+      const motionDt=fight?.freeze>0 ? 0 : dt;
+      this.sprite(boss,'boss',time,ending,menu,motionDt,reduced);
+      this.sprite(player,'player',time,ending,menu,motionDt,reduced);
     }
     if (fight) this.fireArt.draw(ctx,time,boss,shots,FLOOR,this.quality);
     let kept=0;
