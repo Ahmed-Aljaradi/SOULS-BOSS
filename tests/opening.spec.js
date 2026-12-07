@@ -13,14 +13,12 @@ test('the first duel plays the opening and never repeats after a skip',async({pa
   await expect(opening).toBeVisible();
   await expect(page.locator('#hud')).toBeHidden();
   await expect(opening.locator('.opening-title')).toHaveText('The Kingdom of Veyr');
-  await expect(opening.locator('.opening-caption')).toContainText('مملكة');
   const audio=await page.evaluate(async()=>{
     const {opening,sound}=await import('./game/app.js');
     const tracks=await Promise.all([sound.buffer('narration'),sound.buffer('overture')]);
     return {clock:Boolean(opening.clock),durations:tracks.map(track=>Math.round(track?.duration ?? 0))};
   });
   expect(audio).toEqual({clock:true,durations:[40,40]});
-  await opening.getByRole('button',{name:'Switch subtitle language'}).click();
   await expect(opening.locator('.opening-caption')).toContainText('kingdom of Veyr');
   await opening.getByRole('button',{name:'Skip Cinematic'}).click();
   await expect(opening).toBeHidden();

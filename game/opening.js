@@ -3,20 +3,15 @@ export const openingDuration = 40;
 
 const scenes = [
   {at:0, image:'veyr', name:'The Kingdom of Veyr', captionAt:.6, captionEnd:7.57,
-    en:'Once, the kingdom of Veyr kept a flame beneath its cathedral. Its bells promised another dawn.',
-    ar:'كانت مملكة ڤير تحفظ شعلةً تحت كاتدرائيتها. وكانت أجراسها تبشّر بفجرٍ جديد.'},
+    en:'Once, the kingdom of Veyr kept a flame beneath its cathedral. Its bells promised another dawn.'},
   {at:7.8, image:'vow', name:'The King’s Vow', captionAt:8.15, captionEnd:15.61,
-    en:'When the flame began to die, the king descended alone. He swore to keep it burning, whatever the cost.',
-    ar:'حين بدأت الشعلة تخبو، نزل الملك وحده. وأقسم أن يبقيها مشتعلة مهما كان الثمن.'},
+    en:'When the flame began to die, the king descended alone. He swore to keep it burning, whatever the cost.'},
   {at:15.8, image:'sovereign', name:'The Hollow Sovereign', captionAt:16.15, captionEnd:23.23,
-    en:'It took his name. Then his kingdom. When the bells fell silent, only the Hollow Sovereign remained.',
-    ar:'سلبته اسمه، ثم مملكته. وحين صمتت الأجراس، لم يبقَ سوى الملك الأجوف.'},
+    en:'It took his name. Then his kingdom. When the bells fell silent, only the Hollow Sovereign remained.'},
   {at:23.65, image:'wanderer', name:'The Wanderer', captionAt:24, captionEnd:30.42,
-    en:'Years later, a lone wanderer followed a dying bell through the ashes, to the cathedral door.',
-    ar:'بعد سنين، سار جوّال وحيد عبر الرماد على صدى جرسٍ خافت، حتى بلغ باب الكاتدرائية.'},
+    en:'Years later, a lone wanderer followed a dying bell through the ashes, to the cathedral door.'},
   {at:31.55, name:'The Ruined Cathedral', captionAt:32, captionEnd:38.96,
-    en:'Inside, the old king raised his sword. The wanderer drew theirs. And the bells answered.',
-    ar:'في الداخل رفع الملك سيفه، واستلّ الجوّال نصله. فردّت الأجراس.'}
+    en:'Inside, the old king raised his sword. The wanderer drew theirs. And the bells answered.'}
 ];
 
 export class OpeningCinematic {
@@ -26,15 +21,8 @@ export class OpeningCinematic {
     this.layers = [...root.querySelectorAll('.opening-still')];
     this.caption = root.querySelector('.opening-caption');
     this.title = root.querySelector('.opening-title');
-    this.languageButton = root.querySelector('[data-opening-language]');
     this.skip = root.querySelector('[data-opening-skip]');
     this.moves = new Map();
-    this.language = 'ar';
-    this.languageButton.addEventListener('click',()=>{
-      this.language = this.language==='ar' ? 'en' : 'ar';
-      this.languageButton.textContent = this.language==='ar' ? 'English' : 'العربية';
-      this.setCaption(this.currentCaption);
-    });
     this.skip.addEventListener('click',()=>this.finish());
   }
 
@@ -76,9 +64,7 @@ export class OpeningCinematic {
 
   setCaption(cue) {
     this.currentCaption = cue;
-    this.caption.lang = this.language;
-    this.caption.dir = this.language==='ar' ? 'rtl' : 'ltr';
-    this.caption.textContent = cue?.[this.language] ?? '';
+    this.caption.textContent = cue?.en ?? '';
   }
 
   update(now) {
