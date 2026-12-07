@@ -5,6 +5,7 @@ import { ArenaArt, attackName, graphicsPresets } from './art.js';
 import { Sound, audioChannels, readAudioSettings } from './audio.js';
 import { renderLab } from './research.js';
 import { buttons as padButtons, GamepadInput } from './gamepad.js';
+import { OpeningCinematic, openingSeenKey } from './opening.js';
 
 const el = id => document.getElementById(id);
 const stage = el('stage');
@@ -30,6 +31,9 @@ art.setQuality(preferences.graphics);
 preferences.human = Array.isArray(preferences.human) ? preferences.human.slice(-50) : [];
 let model = new Bandit(preferences.model);
 const sound = new Sound(preferences.audio);
+const opening = new OpeningCinematic(el('opening'),sound);
+let openingSeen = false;
+try { openingSeen = localStorage.getItem(openingSeenKey)==='1'; } catch {}
 let mode = 'adaptive', style = 'balanced', simPolicy = 'adaptive', state = 'home', dialog = null;
 let fight, pilot, ending, report, dataRequest;
 const previousPose = {step:0,shots:new WeakMap()};
@@ -61,7 +65,8 @@ function leaveFullscreen() {
 }
 
 function screen(next) {
-  const enteringFight = next === 'fight' && state !== 'fight';
+  const fullscreenView = next === 'fight' || next === 'cinematic';
+  const enteringFight = fullscreenView && state !== 'fight' && state !== 'cinematic';
   state = next;
   const inLab = next === 'lab';
   stage.hidden = inLab;
@@ -69,13 +74,14 @@ function screen(next) {
   el('home').hidden = next !== 'home';
   el('hud').hidden = next !== 'fight';
   nav(inLab ? 'lab' : 'play-nav');
-  if (next !== 'fight') {
+  if (next === 'cinematic') sound.setScene('cinematic');
+  if (!fullscreenView) {
     leaveFullscreen();
     sound.setScene(inLab ? 'lab' : 'menu');
   } else if (enteringFight && document.fullscreenEnabled &&
     !document.fullscreenElement && navigator.userActivation?.isActive !== false) {
     stage.requestFullscreen().then(()=>{
-      if (state !== 'fight') leaveFullscreen();
+      if (state !== 'fight' && state !== 'cinematic') leaveFullscreen();
     }).catch(()=>{});
   }
 }
@@ -133,9 +139,25 @@ function start(newRun = false, chosenSeed) {
   just.clear();
   art.resetEffects();
   close();
+  if (newRun && !simulated && !openingSeen) {
+    screen('cinematic');
+    opening.play(preferences.reduced,()=>{
+      openingSeen = true;
+      try { localStorage.setItem(openingSeenKey,'1'); } catch {}
+      enterFight();
+    });
+    return;
+  }
+  enterFight();
+}
+
+function enterFight() {
+  keys.clear();
+  just.clear();
+  gamepad.clear();
   screen('fight');
   sound.beginFight();
-  if (!simulated) preferences.best = Math.max(level,preferences.best);
+  if (!pilot) preferences.best = Math.max(level,preferences.best);
   save();
   hud();
 }
@@ -385,6 +407,10 @@ function pollGamepad(now) {
   if (!gamepad.connected) return;
 
   if (gamepad.pressed) document.documentElement.classList.add('using-controller');
+  if (state==='cinematic') {
+    if (gamepad.hit(padButtons.cross) || gamepad.hit(padButtons.circle) || gamepad.hit(padButtons.options)) opening.finish();
+    return;
+  }
   if (gamepad.hit(padButtons.options) && state==='fight' && !ending) {
     if (dialog==='pause') close();
     else pause();
@@ -505,7 +531,8 @@ window.addEventListener('keydown',event => {
   }
   if (event.repeat && event.code !== 'Tab') { if (state==='fight' && !dialog && boundKeys.has(event.code)) event.preventDefault(); return; }
   if (event.code === 'Escape') {
-    if (dialog === 'pause') close();
+    if (state==='cinematic') opening.finish();
+    else if (dialog === 'pause') close();
     else if (dialog && !ending) { if (state==='fight') pause(); else close(); }
     else if (state==='fight') pause();
     else if (state==='lab') home();
@@ -609,8 +636,9 @@ function frame(now) {
   const dt = Math.min(.10, (now-(ticker || now))/1000);
   ticker = now;
   if (!dialog || state==='home') visualTime += dt;
+  if (state==='cinematic') opening.update(now);
   advanceFight(dt);
-  if (state !== 'lab') {
+  if (state !== 'lab' && (state!=='cinematic' || opening.revealArena)) {
     const interpolate = state==='fight' && !dialog && !ending && fight.freeze <= 0;
     art.render(visualTime,fight,ending,(dialog && state!=='home') ? 0 : dt,preferences.reduced,state==='home',
       interpolate ? previousPose : null,Math.min(1,accumulator/STEP));

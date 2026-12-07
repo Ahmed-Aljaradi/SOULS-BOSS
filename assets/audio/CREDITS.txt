@@ -2,6 +2,11 @@ SOULS BOSS audio credits
 
 The SOULS BOSS score was composed for this game. The licensed sources below are incorporated into its rendered music, ambience, and sound effects.
 
+Opening Cinematic: original SOULS BOSS script and score arrangement. English narration is synthesized locally with the Piper en_US-joe-medium voice, rdh revision. Its voice dataset and rdh base recordings are CC0. The overture rearranges the game's menu and Guardian music and uses the credited tubular-bell samples. The cathedral ambience provides wind and fire during playback.
+https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/joe/medium/MODEL_CARD
+https://github.com/OHF-Voice/voice-datasets
+https://creativecommons.org/publicdomain/zero/1.0/
+
 GeneralUser GS 2.0.3 by S. Christian Collins supplied sampled orchestral instruments for the original score. GeneralUser GS License v2.0 permits use in original music, private and commercial.
 https://schristiancollins.com/generaluser/
 https://github.com/mrbumpy409/GeneralUser-GS/blob/684543d5e5efaef08d02be50dcda8d552478fa60/documentation/LICENSE.txt

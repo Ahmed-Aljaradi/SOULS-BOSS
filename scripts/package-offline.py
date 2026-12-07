@@ -10,6 +10,7 @@ FILES=[
     'LICENSE','assets/crest.svg','assets/cathedral.webp','assets/wanderer-poses.png',
     'assets/sovereign-poses.png','assets/wanderer-action-poses.png','assets/sovereign-action-poses.png',
     'assets/fire-effects.png',
+    'assets/opening-veyr.webp','assets/opening-vow.webp','assets/opening-sovereign.webp','assets/opening-wanderer.webp',
     'assets/benchmark.json','docs/benchmark-decisions.jsonl.gz',
     'output/pdf/souls-boss-user-guide.pdf','docs/AUDIO.md','assets/audio/CREDITS.txt',
 ]

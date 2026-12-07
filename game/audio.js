@@ -175,6 +175,37 @@ export class Sound {
     if (this.context) this.sync();
   }
 
+  async prepareOpening() {
+    const c = this.context;
+    if (!c) return null;
+    const buffers = await Promise.all([this.buffer('narration'),this.buffer('overture')]);
+    if (buffers.every(buffer=>!buffer)) return null;
+    return () => {
+      if (c.state!=='running') return null;
+      const start = c.currentTime+.04;
+      const sources = buffers.flatMap((buffer,i)=>{
+        if (!buffer) return [];
+        const source=c.createBufferSource();
+        const gain=c.createGain();
+        gain.gain.value=i===0 ? 1 : .76;
+        source.buffer=buffer;
+        source.connect(gain).connect(i===0 ? this.soundEffects : this.music);
+        source.addEventListener('ended',()=>{ source.disconnect(); gain.disconnect(); },{once:true});
+        source.start(start);
+        return [{source,gain}];
+      });
+      return {
+        elapsed:()=>c.currentTime-start,
+        stop:()=>{
+          for (const {source,gain} of sources) {
+            ramp(gain.gain,0,c.currentTime,.20);
+            source.stop(c.currentTime+.21);
+          }
+        }
+      };
+    };
+  }
+
   beginFight() {
     if (this.scene === 'defeat') this.fadeEffects(.14);
     this.scene = 'battle';
@@ -259,7 +290,7 @@ export class Sound {
     const { menu, battle, ambient } = this.sessions;
     if (menu?.gain) ramp(menu.gain.gain,this.scene==='lab'?.39:.64,t,seconds);
     if (ambient?.gain) ramp(ambient.gain.gain,this.paused ? .47 : this.scene==='defeat' ? .035 :
-      this.scene==='ending' ? .26 : this.scene==='battle' ? .59 : .69,t,seconds);
+      this.scene==='ending' ? .26 : this.scene==='cinematic' ? .50 : this.scene==='battle' ? .59 : .69,t,seconds);
     if (battle?.gain) {
       const intro = (this.introUntil ?? 0)>t+seconds;
       ramp(battle.gain.gain,this.paused ? .20 : intro ? .39 : .87,t,seconds);

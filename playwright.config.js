@@ -10,6 +10,8 @@ export default defineConfig({
   reporter:'line',
   use:{
     baseURL,
+    storageState:{cookies:[],origins:[{origin:new URL(baseURL).origin,
+      localStorage:[{name:'souls-boss-intro-seen-v1',value:'1'}]}]},
     browserName:'chromium',
     channel:process.env.SB_BROWSER_CHANNEL || undefined,
     viewport:{width:1440,height:900},

@@ -22,6 +22,18 @@
     </header>
     <section class="stage" id="stage" aria-label="The ruined cathedral">
       <canvas id="arena" width="1440" height="900" aria-label="Combat arena"></canvas>
+      <section id="opening" class="opening" role="region" aria-label="Opening Cinematic" hidden>
+        <div class="opening-still" aria-hidden="true"></div>
+        <div class="opening-still" aria-hidden="true"></div>
+        <div class="opening-fog" aria-hidden="true"></div>
+        <div class="opening-shade" aria-hidden="true"></div>
+        <p class="opening-title"></p>
+        <div class="opening-actions">
+          <button type="button" data-opening-language aria-label="Switch subtitle language">English</button>
+          <button type="button" data-opening-skip>Skip Cinematic</button>
+        </div>
+        <p class="opening-caption" lang="ar" dir="rtl"></p>
+      </section>
       <div class="menu-overlay" id="home">
         <div class="menu-copy">
           <p class="eyebrow"><span></span> The Hollow Sovereign</p>
