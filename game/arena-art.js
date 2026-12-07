@@ -107,15 +107,18 @@ export class FireArt {
     ctx.fillRect(0,0,64,64);
   }
 
-  tongues(ctx, x, y, width, height, time, alpha, count=7) {
+  tongues(ctx,x,y,width,height,time,alpha,detail,quality) {
+    const count=Math.max(2,Math.round(detail*quality.fire));
+    const tongue=Math.max(30,width/count*3.3);
+    const flicker=time*23;
+    const sway=time*18;
     ctx.save();
-    ctx.globalAlpha *= alpha;
-    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha*=alpha;
+    if (quality.smoke>1) ctx.globalCompositeOperation='screen';
     for (let i=0; i<count; i++) {
-      const p = i/Math.max(1,count-1)-.5;
-      const h = height*(.54+.37*Math.cos(p*2.2)+.16*Math.sin(time*23+i*3.7));
-      const w = Math.max(30,width/count*3.3);
-      ctx.drawImage(this.flame,x+p*width-w/2+5*Math.sin(i+time*18),y-h+6,w,h+9);
+      const p=i/(count-1)-.5;
+      const h=height*(.54+.37*Math.cos(p*2.2)+.16*Math.sin(flicker+i*3.7));
+      ctx.drawImage(this.flame,x+p*width-tongue/2+5*Math.sin(i+sway),y-h+6,tongue,h+9);
     }
     ctx.restore();
   }
@@ -145,8 +148,7 @@ export class FireArt {
     ctx.restore();
   }
 
-  draw(ctx, time, fight, floor) {
-    const { boss, projectiles } = fight;
+  draw(ctx, time, boss, projectiles, floor, quality) {
     const a = boss.action;
     if (a?.firePlan) {
       const progress = Math.min(1,a.t/a.wind);
@@ -154,7 +156,7 @@ export class FireArt {
       const x = boss.x+facing*62;
       const y = floor-boss.y-66;
       if (a.t<a.wind) {
-        this.tongues(ctx,x,y+26,37,100,time,.45+progress*.4,3);
+        this.tongues(ctx,x,y+26,37,100,time,.45+progress*.4,3,quality);
         if (a.spec.fire === 'wave') {
           ctx.save();
           ctx.strokeStyle = '#ffbf72';
@@ -171,19 +173,19 @@ export class FireArt {
           ctx.strokeStyle = '#ffc17e';
           ctx.globalAlpha = .34+.32*progress;
           ctx.setLineDash([3,8]);
+          ctx.beginPath();
           for (const shot of a.firePlan.shots) {
-            ctx.beginPath();
             ctx.moveTo(x,floor-shot.y);
             for (let t=.09; t<=Math.min(2,shot.life); t+=.09) {
               ctx.lineTo(x+shot.vx*t,floor-shot.y-shot.vy*t-shot.gravity*t*t/2);
             }
-            ctx.stroke();
           }
+          ctx.stroke();
           ctx.restore();
         }
       }
       if (a.spec.fire === 'blade' && a.t < a.wind+a.spec.live) {
-        this.tongues(ctx,x+facing*18,y+22,54,98,time,.80,4);
+        this.tongues(ctx,x+facing*18,y+22,54,98,time,.80,4,quality);
       }
       for (const h of a.firePlan.zones) {
         const base = floor-h.y;
@@ -192,20 +194,22 @@ export class FireArt {
           this.marker(ctx,h.x,base,h.half,warning,h.kind==='meteor',h.height);
           if (h.kind === 'meteor' && warning > .48) {
             const y = base-h.height*(1-warning)/.52;
-            this.tongues(ctx,h.x,y,33,84,time,.66,3);
+            this.tongues(ctx,h.x,y,33,84,time,.66,3,quality);
           }
         } else if (h.age < h.delay+h.duration) {
           const age = (h.age-h.delay)/h.duration;
           const height = h.kind==='meteor' ? Math.max(58,h.height*(1-age)) : h.height;
-          ctx.save();
-          ctx.globalAlpha = .19 + age*.35;
-          for (let i=0; i<3; i++) {
-            const spread = h.half*(i-1)+21*Math.sin(time*4+i);
+          if (quality.smoke) {
+            ctx.save();
+            ctx.globalAlpha = .19 + age*.35;
             const size = 64+age*72;
-            ctx.drawImage(this.smoke,h.x+spread-size/2,base-37-height*.45-age*63,size,size*.78);
+            for (let i=0; i<quality.smoke; i++) {
+              const spread = h.half*(i-(quality.smoke-1)/2)+21*Math.sin(time*4+i);
+              ctx.drawImage(this.smoke,h.x+spread-size/2,base-37-height*.45-age*63,size,size*.78);
+            }
+            ctx.restore();
           }
-          ctx.restore();
-          this.tongues(ctx,h.x,base,h.half*1.75,height,time,.94-age*.46,h.kind==='floor'?10:6);
+          this.tongues(ctx,h.x,base,h.half*1.75,height,time,.94-age*.46,h.kind==='floor'?10:6,quality);
         }
       }
     }
@@ -215,12 +219,12 @@ export class FireArt {
       ctx.save();
       ctx.translate(shot.x,y);
       ctx.rotate(wave ? shot.dir*.55 : Math.atan2(-shot.vy,shot.vx)+Math.PI/2);
-      this.tongues(ctx,0,26,wave?60:22,wave?83:85,time,.96,wave?6:3);
+      this.tongues(ctx,0,26,wave?60:22,wave?83:85,time,.96,wave?6:3,quality);
       ctx.restore();
     }
     if (boss.phaseTime) {
       const weight = boss.phase===3 ? 1 : .73;
-      this.tongues(ctx,boss.x,floor-boss.y,233,228,time,weight*boss.phaseTime,10);
+      this.tongues(ctx,boss.x,floor-boss.y,233,228,time,weight*boss.phaseTime,10,quality);
     }
   }
 }

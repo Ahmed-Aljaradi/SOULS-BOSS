@@ -4,6 +4,28 @@ async function capture(page,name){
   if(process.env.SB_CAPTURE) await page.screenshot({path:'output/playwright/'+name+'.png',animations:'disabled',fullPage:name==='research'});
 }
 
+for (const native of [true,false]) {
+  test('combat expands and the main menu restores its size '+(native?'with fullscreen':'inside the browser'),async({page})=>{
+    if (!native) await page.addInitScript(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}));
+    await page.goto('./');
+    const stage=page.locator('#stage');
+    const menu=await stage.boundingBox();
+    await page.getByRole('button',{name:'Start Game'}).click();
+    await expect.poll(()=>page.evaluate(()=>{
+      const bounds=document.querySelector('#stage').getBoundingClientRect();
+      return {
+        fullscreen:document.fullscreenElement?.id ?? null,
+        coversViewport:Math.abs(bounds.width-innerWidth)<2 && Math.abs(bounds.height-innerHeight)<2
+      };
+    })).toEqual({fullscreen:native?'stage':null,coversViewport:true});
+    await page.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.getByRole('button',{name:'Main Menu',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Start Game'})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.fullscreenElement?.id ?? null)).toBeNull();
+    await expect.poll(async()=>Math.abs((await stage.boundingBox()).width-menu.width)).toBeLessThan(2);
+  });
+}
+
 test('menu, controls, mode selection, pause, audio settings and restart work in the game',async({page})=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -95,10 +117,18 @@ test('human defeat records adaptive telemetry, persists learning, and supports k
   await page.keyboard.press('r');
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.locator('#player-health')).toHaveAttribute('aria-valuenow','116');
-  await page.getByRole('button',{name:'Research Lab'}).click();
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Research Lab'}).click();
   await page.getByRole('button',{name:'Open Research Lab'}).click();
   await page.getByRole('button',{name:'Local human duels'}).click();
   await expect(page.getByRole('row',{name:/Adaptive 1 100.0%/})).toBeVisible();
+  const attackTable=page.getByRole('table',{name:/A success means/});
+  const firstMove=saved.human[0].log[0].move;
+  const matching=saved.human[0].log.filter(decision=>decision.move===firstMove);
+  const rate=(100*matching.filter(decision=>decision.dealt>0).length/matching.length).toFixed(1)+'%';
+  const attackRow=attackTable.getByRole('row').filter({has:page.getByRole('rowheader',{name:firstMove,exact:true})});
+  await expect(attackRow.getByRole('cell')).toHaveText([String(matching.length),rate]);
+  await expect(page.getByRole('heading',{name:'Adaptive strategy over time'})).toBeVisible();
   await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.getByRole('button',{name:'Settings'}).click();
   await page.getByRole('button',{name:'Reset Learning'}).click();
@@ -106,6 +136,27 @@ test('human defeat records adaptive telemetry, persists learning, and supports k
   const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('souls-boss-v1')));
   expect(after.model.updates).toBe(0);
   expect(after.human).toHaveLength(1);
+});
+
+test('reloading during an Adaptive duel keeps completed tactical updates',async({page})=>{
+  await page.route('**/game/app.js',async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:(await response.text())+'\nexport { fight };'});
+  });
+  await page.goto('./');
+  await page.getByRole('button',{name:'Start Game'}).click();
+  await expect.poll(()=>page.evaluate(async()=>{
+    const {fight}=await import('./game/app.js');
+    return fight.status==='fight' ? fight.model.updates : 0;
+  }),{timeout:20000}).toBeGreaterThan(0);
+  const before=await page.evaluate(async()=>{
+    const {fight}=await import('./game/app.js');
+    return fight.model.updates;
+  });
+  await page.reload();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('souls-boss-v1')));
+  expect(saved.model.updates).toBeGreaterThanOrEqual(before);
+  expect(saved.human).toHaveLength(0);
 });
 
 test('Research Lab uses published data, filters by style, and separates local gameplay',async({page})=>{
@@ -145,6 +196,41 @@ test('the default animation loop maintains smooth cadence on this browser runner
   console.log('Canvas frame intervals: median '+median.toFixed(1)+' ms, p95 '+p95.toFixed(1)+' ms');
   expect(median).toBeLessThan(40);
   expect(p95).toBeLessThan(105);
+});
+
+test('graphics quality persists and reports rendered frames during fire-heavy combat',async({page})=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.route('**/game/app.js',async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:(await response.text())+'\nexport { fight, art };'});
+  });
+  await page.goto('./');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();
+  const selector=page.getByLabel('Graphics quality');
+  const arena=page.locator('#arena');
+  for (const [name,width] of [['low',835],['medium',1080],['high',1296],['ultra',1440]]) {
+    await selector.selectOption(name);
+    await expect(arena).toHaveAttribute('width',String(width));
+  }
+  await selector.selectOption('low');
+  await page.reload();
+  await expect(arena).toHaveAttribute('width','835');
+  await page.getByRole('button',{name:'Start Game'}).click();
+  const sample=await page.evaluate(async()=>{
+    const {fight,art}=await import('./game/app.js');
+    fight.player.hp=fight.player.maxHp=10000;
+    fight.boss.hp=Math.ceil(fight.boss.maxHp*.20);
+    fight.boss.phase=3;
+    fight.startMove('hellfire');
+    for(let i=0;i<15;i++) art.add({type:'fireImpact',x:400+i*40,y:0,half:60});
+    return {particles:art.particles.length,capacity:art.quality.particles};
+  });
+  await expect(page.getByText('Hellfire Floor · Evade')).toBeVisible();
+  const fps=page.locator('#frame-rate');
+  await expect(fps).toHaveText(/^[1-9]\d* FPS$/);
+  expect(sample.particles).toBe(sample.capacity);
+  expect(errors).toEqual([]);
 });
 
 

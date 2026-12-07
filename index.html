@@ -7,7 +7,6 @@
   <meta name="description" content="An adaptive dark fantasy boss rush. Duel the Hollow Sovereign and explore the contextual learner behind the fight.">
   <title>SOULS BOSS · The Hollow Sovereign</title>
   <link rel="icon" href="assets/crest.svg" type="image/svg+xml">
-  <link rel="preload" href="assets/audio/effects.mp3?v=3" as="fetch" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -48,6 +47,7 @@
         </div>
         <div class="match"><span id="level"></span><span id="mode"></span></div>
         <button class="pause-icon" data-action="pause" aria-label="Pause">Ⅱ</button>
+        <output id="frame-rate" class="frame-rate" aria-live="off" aria-label="Rendered frames per second">— FPS</output>
         <div id="feedback" class="feedback" aria-live="polite"></div>
         <div class="boss-hud">
           <div class="boss-hud-title"><span>The Hollow Sovereign</span><small id="phase"></small></div>

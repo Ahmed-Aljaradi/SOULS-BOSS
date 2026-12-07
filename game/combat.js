@@ -7,12 +7,13 @@ export const HEIGHT = 900;
 export const FLOOR = 707;
 export const STEP = 1 / 60;
 export const LIMIT = 75;
-export const COMBAT_VERSION = 3;
+export const COMBAT_VERSION = 4;
 export const phases = ['Guardian', 'Infernal Sovereign', 'Abyssal Wrath'];
 export const timings = Object.freeze({ jumpBuffer: .105, coyote: .095, attackBuffer: .17,
   dashBuffer: .12, guardBuffer: .10, parry: .12, parryRecovery: .30 });
 const direction = n => Math.sign(n) || 1;
 const approach = (value, target, delta) => value + clamp(target - value, -delta, delta);
+const groundRunSpeed = 332;
 
 export const moves = {
   slash:   { label: 'Crescent Cut', wind: .49, live: .17, recover: .62, reach: 155, top: 108, damage: 22, cuts: [0], pose: 'slash' },
@@ -92,7 +93,7 @@ export class Fight {
       x: 430, y: 0, vx: 0, vy: 0, facing: 1, jumps: 0, block: 0, parry: 0,
       maxHp: 116 + 18 * (build.vigor || 0), maxStamina: 100 + 13 * (build.breath || 0),
       charges: 3, dashCooldown: 0, invulnerable: 0, stun: 0, action: null, combo: 0,
-      staminaDelay: 0, move: 0, landed: 0, platform: null, dropPlatform: null, airDash: false, hit: 0, damageDealt: 0, buffer: null, jumpBuffer: 0,
+      staminaDelay: 0, observedDirection: 0, landed: 0, platform: null, dropPlatform: null, airDash: false, hit: 0, damageDealt: 0, buffer: null, jumpBuffer: 0,
       dashBuffer: 0, dashDir: 0, guardBuffer: 0, guardHeld: false, parryCooldown: 0,
       parryPose: 0, counter: 0, grounded: true, coyote: timings.coyote, rising: 0, turning: 0
     };
@@ -200,8 +201,6 @@ export class Fight {
     const b = this.boss;
     this.playerTimers(input, dt);
     const move = input.move || 0;
-    if (move && p.move && move !== p.move) this.observe('reverse');
-    if (move) p.move = move;
 
     const action = p.action;
     const recover = action?.spec && action.t >= action.spec.wind + action.spec.live + .025;
@@ -268,7 +267,7 @@ export class Fight {
       } else if (lunge) {
         p.vx = current.dir * (current.type === 'critical' ? 260 : 204);
       } else {
-        const speed = p.block || p.parry ? 108 : p.grounded ? 332 : 304;
+        const speed = p.block || p.parry ? 108 : p.grounded ? groundRunSpeed : 304;
         const accel = p.grounded ? (move ? 4350 : 5500) : (move ? 3220 : 1020);
         p.vx = approach(p.vx, current ? 0 : move * speed, accel * dt);
       }
@@ -614,16 +613,23 @@ export class Fight {
       return;
     }
     this.time += STEP;
+    const previousX = this.player.x;
+    this.updatePlayer(input, STEP);
+    const travel = this.player.x - previousX;
+    if (Math.abs(travel) >= 1) {
+      const move = Math.sign(travel);
+      if (this.player.observedDirection && move !== this.player.observedDirection) this.observe('reverse');
+      this.player.observedDirection = move;
+    }
     this.sample += STEP;
     if (this.sample >= .25) {
       this.sample -= .25;
       const dx = this.boss.x - this.player.x;
       this.observe('distance', Math.abs(dx));
-      this.observe('advance', clamp((input.move || 0) * direction(dx) * .15, -.15, .15));
+      this.observe('advance', clamp(travel / (groundRunSpeed * STEP) * direction(dx) * .15, -.15, .15));
       if (this.player.block) this.observe('heldBlock');
       this.observe('terrain', this.player.platform?.id ?? (this.player.grounded ? 'ground' : 'air'));
     }
-    this.updatePlayer(input, STEP);
     if (this.boss.hp > 0) this.updateBoss(STEP);
     else this.projectiles.length = 0;
     this.projectiles = this.projectiles.filter(wave => {

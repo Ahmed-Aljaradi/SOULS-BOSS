@@ -17,7 +17,7 @@ w' = clip(0.998 * w + 0.26 * error * x / (0.25 + dot(x, x)), -3, 3)
 
 One tactic is active at a time. It cannot choose a future input, redirect a committed attack, change recovery or damage based on model weights, or change committed hazard positions. The shared engine passes all collisions, resources, hitstop, and phase scaling through common rules. Classic advances through a deterministic tactic sequence with a range fallback. Random samples uniformly from the same legal tactic set.
 
-Each completed decision logs the context, legal arms, selected arm, move and phase, fight time, net HP exchanged, bounded reward and, for adaptive trials, exploration status, scores, and prediction before and after training. The site stores the adaptive weights, settings, personal record and up to 50 finished human fights in local storage. Live simulated examples use a separate model and are excluded from both cached benchmark and local human telemetry. Local charts display fights from the current combat version. Older logs remain available in the local export.
+Each completed decision logs the context, legal arms, selected arm, move and phase, fight time, net HP exchanged, bounded reward and, for adaptive trials, exploration status, scores, and prediction before and after training. The site stores the adaptive weights, settings, personal record and up to 50 finished human fights in local storage. Completed updates are also checkpointed when the page is hidden or left during a fight. Live simulated examples use a separate model and are excluded from both cached benchmark and local human telemetry. The local lab reports damage success by selected move and changes in tactic shares across completed Adaptive duels from the current combat version. Older logs remain available in the local export.
 
 ## Protocol and measured results
 
@@ -27,13 +27,13 @@ Run `npm run benchmark` to regenerate the checked-in JSON summary and gzip-compr
 | --- | ---: | ---: | ---: |
 | Aggressive | 21 / 96 | 18 / 96 | 43 / 96 |
 | Defensive | 1 / 96 | 6 / 96 | 17 / 96 |
-| Evasive | 26 / 96 | 30 / 96 | 42 / 96 |
-| Balanced | 9 / 96 | 16 / 96 | 30 / 96 |
-| Switching | 25 / 96 | 27 / 96 | 48 / 96 |
+| Evasive | 26 / 96 | 30 / 96 | 39 / 96 |
+| Balanced | 9 / 96 | 16 / 96 | 33 / 96 |
+| Switching | 25 / 96 | 27 / 96 | 46 / 96 |
 
-The adaptive policy made 2,894 updates across 1,025 Pressure, 583 Intercept, 338 Feint, 280 Skybreaker, and 668 Siege selections. These frequencies include the effect of legal-arm gating. Adaptive won 180 bouts, fixed 82, and random 97. Adaptive mean reward was 0.051 in bout one and 0.052 in bout eight.
+The adaptive policy made 2,907 updates across 1,025 Pressure, 534 Intercept, 363 Feint, 302 Skybreaker, and 683 Siege selections. These frequencies include the effect of legal-arm gating. Adaptive won 178 bouts, fixed 82, and random 97. Adaptive mean reward was 0.047 in bout one and 0.069 in bout eight.
 
-The post-switch chart aligns rewards by the first decision chosen after nine seconds. The descriptive speed measure requires samples at decisions 4–6 to estimate a reference. The adaptive switching sample had no reference because only 10 bouts supplied a fourth post-switch decision and no bouts supplied a sixth. Read the curve with the sample count at each point.
+The post-switch chart aligns rewards by the first decision chosen after nine seconds. The descriptive speed measure requires samples at decisions 4–6 to estimate a reference. In the adaptive switching sample, 11 bouts supplied a fourth post-switch decision and none supplied a sixth. Read the curve with the sample count at each point.
 
 ## Limitations
 

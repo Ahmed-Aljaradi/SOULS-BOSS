@@ -1,7 +1,7 @@
 import { COMBAT_VERSION, Fight, STEP, phases, upgradeOptions } from './combat.js';
 import { Bandit, strategies } from './learning.js';
 import { Duelist, fightRecord, presets, policies } from './simulation.js';
-import { ArenaArt, attackName } from './art.js';
+import { ArenaArt, attackName, graphicsPresets } from './art.js';
 import { Sound, audioChannels, readAudioSettings } from './audio.js';
 import { renderLab } from './research.js';
 import { buttons as padButtons, GamepadInput } from './gamepad.js';
@@ -12,6 +12,7 @@ const panel = el('panel');
 const overlay = el('overlay');
 const lab = el('lab');
 const art = new ArenaArt(el('arena'));
+const frameRate = el('frame-rate');
 const keys = new Set();
 const just = new Set();
 const gamepad = new GamepadInput();
@@ -24,11 +25,15 @@ preferences.best = Number.isSafeInteger(preferences.best) ? Math.max(0,preferenc
 preferences.audio = readAudioSettings(preferences.audio,preferences.volume);
 delete preferences.volume;
 preferences.reduced ??= reducedDefault;
+preferences.graphics = Object.hasOwn(graphicsPresets,preferences.graphics) ? preferences.graphics : 'ultra';
+art.setQuality(preferences.graphics);
 preferences.human = Array.isArray(preferences.human) ? preferences.human.slice(-50) : [];
 let model = new Bandit(preferences.model);
 const sound = new Sound(preferences.audio);
 let mode = 'adaptive', style = 'balanced', simPolicy = 'adaptive', state = 'home', dialog = null;
-let fight, pilot, ending, report, dataRequest, previousPose;
+let fight, pilot, ending, report, dataRequest;
+const previousPose = {step:0,shots:new WeakMap()};
+let frameWindow = null, renderedFrames = 0;
 let labKind = 'benchmark', labStyle = 'all';
 let level = 1, build = {}, seed = 1, accumulator = 0, ticker = 0, visualTime = 0;
 let feedback = '', feedbackUntil = 0, lastFocus;
@@ -47,7 +52,12 @@ function nav(view) {
   }
 }
 
+function leaveFullscreen() {
+  if (document.fullscreenElement === stage) document.exitFullscreen().catch(()=>{});
+}
+
 function screen(next) {
+  const enteringFight = next === 'fight' && state !== 'fight';
   state = next;
   const inLab = next === 'lab';
   stage.hidden = inLab;
@@ -55,7 +65,15 @@ function screen(next) {
   el('home').hidden = next !== 'home';
   el('hud').hidden = next !== 'fight';
   nav(inLab ? 'lab' : 'play-nav');
-  if (next !== 'fight') sound.setScene(inLab ? 'lab' : 'menu');
+  if (next !== 'fight') {
+    leaveFullscreen();
+    sound.setScene(inLab ? 'lab' : 'menu');
+  } else if (enteringFight && document.fullscreenEnabled &&
+    !document.fullscreenElement && navigator.userActivation?.isActive !== false) {
+    stage.requestFullscreen().then(()=>{
+      if (state !== 'fight') leaveFullscreen();
+    }).catch(()=>{});
+  }
 }
 
 function home() {
@@ -103,13 +121,13 @@ function start(newRun = false, chosenSeed) {
   pilot = simulated ? new Duelist(style,seed ^ 43987 ^ level) : null;
   ending = null;
   accumulator = 0;
-  previousPose = snapshotPose(fight);
+  snapshotPose(fight);
+  resetFrameRate();
   feedback = '';
   feedbackUntil = 0;
   keys.clear();
   just.clear();
-  art.particles.length = art.bursts.length = 0;
-  art.shake = 0;
+  art.resetEffects();
   close();
   screen('fight');
   sound.beginFight();
@@ -132,8 +150,13 @@ function selectMode(value) {
 function pause() {
   if (state !== 'fight' || ending) return;
   open('pause',eyebrow('The Ruined Cathedral')+'<h2>Paused</h2>'+buttons(button('resume','Resume',true),
-    button('restart','Restart'),button('controls','Controls'),button('settings','Audio Settings'),button('home','Main Menu')));
+    button('restart','Restart'),button('controls','Controls'),button('settings','Audio Settings'),
+    button('lab','Research Lab'),button('home','Main Menu')));
 }
+
+document.addEventListener('fullscreenchange',()=>{
+  if (!document.fullscreenElement && !dialog) pause();
+});
 
 function controls() {
   if (ending) return;
@@ -161,10 +184,14 @@ function controls() {
 
 function settings() {
   if (ending) return;
+  const quality = Object.keys(graphicsPresets).map(name=>
+    '<option value="'+name+'" '+(preferences.graphics===name?'selected':'')+'>'+name[0].toUpperCase()+name.slice(1)+'</option>'
+  ).join('');
   const mixers = audioChannels.map(([key,label]) =>
     '<label class="setting">'+label+' <input data-audio="'+key+'" type="range" min="0" max="1" step=".01" value="'+
     preferences.audio[key]+'"></label>').join('');
-  open('settings','<h2>Settings</h2>'+mixers+'<label class="setting">Mute all audio <input data-audio="muted" type="checkbox" '+
+  open('settings','<h2>Settings</h2><label class="setting">Graphics quality <select id="graphics-quality">'+quality+
+    '</select></label>'+mixers+'<label class="setting">Mute all audio <input data-audio="muted" type="checkbox" '+
     (preferences.audio.muted?'checked':'')+'></label><label class="setting">Reduced motion <input type="checkbox" id="reduced" '+
     (preferences.reduced?'checked':'')+'></label><p><a class="audio-credits" href="assets/audio/CREDITS.txt" target="_blank" rel="noopener">Audio credits</a></p>'+
     '<p>Reset the adaptive model saved on this device.</p>'+
@@ -381,7 +408,18 @@ document.addEventListener('pointerdown', event=>{
     sound.ready();
   }
 }, {capture:true, passive:true});
-document.addEventListener('visibilitychange',()=>sound.setHidden(document.hidden));
+function checkpointLearning() {
+  if (fight?.policy === 'adaptive' && fight.model === model &&
+      model.updates !== preferences.model?.updates) save();
+}
+
+document.addEventListener('visibilitychange',()=>{
+  sound.setHidden(document.hidden);
+  resetFrameRate();
+  ticker=0;
+  if (document.hidden) checkpointLearning();
+});
+window.addEventListener('pagehide',checkpointLearning);
 
 document.addEventListener('click', event => {
   const target = event.target.closest('button');
@@ -435,6 +473,12 @@ document.addEventListener('input',event => {
 });
 document.addEventListener('change',event => {
   if (event.target.id === 'lab-style') { labStyle = event.target.value; refreshLab(); el('lab-style').focus(); }
+  if (event.target.id === 'graphics-quality' && Object.hasOwn(graphicsPresets,event.target.value)) {
+    preferences.graphics=event.target.value;
+    art.setQuality(preferences.graphics);
+    resetFrameRate();
+    save();
+  }
 });
 window.addEventListener('keydown',event => {
   if (event.isTrusted && !event.repeat) {
@@ -477,19 +521,48 @@ window.addEventListener('pointerup',event=>keys.delete('Mouse'+event.button));
 stage.addEventListener('contextmenu',event=>event.preventDefault());
 window.addEventListener('blur',()=>{ keys.clear(); just.clear(); gamepad.blur(); });
 
-function snapshotPose({player, boss}) {
-  return {playerX:player.x,playerY:player.y,bossX:boss.x,bossY:boss.y};
+function snapshotPose({player, boss, projectiles}) {
+  previousPose.playerX=player.x;
+  previousPose.playerY=player.y;
+  previousPose.bossX=boss.x;
+  previousPose.bossY=boss.y;
+  previousPose.step++;
+  for (const shot of projectiles) {
+    let point=previousPose.shots.get(shot);
+    if (!point) previousPose.shots.set(shot,point={});
+    point.x=shot.x;
+    point.y=shot.y;
+    point.step=previousPose.step;
+  }
 }
 
-function frame(now) {
-  pollGamepad(now);
-  const dt = Math.min(.10, (now-(ticker || now))/1000);
-  ticker = now;
-  if (!dialog || state==='home') visualTime += dt;
+function resetFrameRate() {
+  frameWindow=null;
+  renderedFrames=0;
+  setText(frameRate,'— FPS');
+}
+
+function measureFrameRate(now) {
+  if (frameWindow===null) {
+    frameWindow=now;
+    return;
+  }
+  renderedFrames++;
+  const elapsed=now-frameWindow;
+  if (elapsed>=1000) {
+    setText(frameRate,Math.round(1000*renderedFrames/elapsed)+' FPS');
+    frameWindow=now;
+    renderedFrames=0;
+  }
+}
+
+function advanceFight(dt) {
+  let stepped=false;
   if (state === 'fight' && !dialog && !ending) {
     accumulator += dt;
     while (accumulator >= STEP && !ending) {
-      previousPose = snapshotPose(fight);
+      snapshotPose(fight);
+      stepped=true;
       const frozen = fight.freeze > 0;
       if (frozen) fight.tick();
       else fight.tick(pilot ? pilot.input(fight) : input());
@@ -511,14 +584,23 @@ function frame(now) {
       ending.elapsed += dt;
       if (ending.elapsed >= (ending.kind==='victory'?1.4:1.16)) showOutcome();
     }
-    hud();
+    if (stepped || ending) hud();
   }
-  if (state !== 'lab') {
-    const interpolation = fight && !dialog && !ending && fight.freeze <= 0
-      ? { from:previousPose, ratio:Math.max(0,Math.min(1,accumulator/STEP)) } : null;
-    art.render(visualTime,fight,ending,(dialog && state!=='home') ? 0 : dt,preferences.reduced,state==='home',interpolation);
-  }
+}
+
+function frame(now) {
   requestAnimationFrame(frame);
+  pollGamepad(now);
+  const dt = Math.min(.10, (now-(ticker || now))/1000);
+  ticker = now;
+  if (!dialog || state==='home') visualTime += dt;
+  advanceFight(dt);
+  if (state !== 'lab') {
+    const interpolate = state==='fight' && !dialog && !ending && fight.freeze <= 0;
+    art.render(visualTime,fight,ending,(dialog && state!=='home') ? 0 : dt,preferences.reduced,state==='home',
+      interpolate ? previousPose : null,Math.min(1,accumulator/STEP));
+    if (state==='fight' && !document.hidden) measureFrameRate(now);
+  }
 }
 
 art.imagesReady.then(() => { el('start').disabled = false; }).catch(() => {

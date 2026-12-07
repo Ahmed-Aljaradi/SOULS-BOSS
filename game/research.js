@@ -43,6 +43,42 @@ const frequencies = (m, heading) => {
   }).join('') + '</section>';
 };
 
+function localLearning(rows) {
+  const decisions = rows.flatMap(row => row.log);
+  if (!decisions.length) return '';
+  const moves = new Map();
+  for (const decision of decisions) {
+    if (typeof decision.move !== 'string' || !/^[a-z]+$/i.test(decision.move)) continue;
+    const move = moves.get(decision.move) ?? { attempts:0, hits:0 };
+    move.attempts++;
+    move.hits += Number(decision.dealt > 0);
+    moves.set(decision.move,move);
+  }
+  const attacks = [...moves].sort(([a],[b])=>a.localeCompare(b)).map(([name,move])=>
+    '<tr><th scope="row">'+name+'</th><td>'+move.attempts+'</td><td>'+percent(move.hits,move.attempts)+'</td></tr>'
+  ).join('');
+  const width = Math.ceil(rows.length/8);
+  const timeline = [];
+  for (let start=0; start<rows.length; start+=width) {
+    const end = Math.min(start+width,rows.length);
+    const sample = rows.slice(start,end).flatMap(row=>row.log);
+    const updates = sample.filter(decision=>decision.update).length;
+    const reward = sample.length ? (sample.reduce((sum,d)=>sum+d.reward,0)/sample.length).toFixed(3) : '—';
+    const shares = strategies.map((_,i)=>percent(sample.filter(d=>d.arm===i).length,sample.length));
+    timeline.push('<tr><th scope="row">'+(end === start+1 ? end : (start+1)+'–'+end)+'</th><td>'+updates+'</td><td>'+reward+
+      '</td>'+shares.map(share=>'<td>'+share+'</td>').join('')+'</tr>');
+  }
+  return '<section class="lab-card"><h2>Adaptive attack success</h2><div class="table-scroll"><table>'+
+    '<caption>A success means the boss dealt HP damage during the selected move, including chip through guard.</caption>'+
+    '<thead><tr><th scope="col">Move</th><th scope="col">Selections</th><th scope="col">Dealt damage</th></tr></thead>'+
+    '<tbody>'+attacks+'</tbody></table></div></section>'+
+    '<section class="lab-card"><h2>Adaptive strategy over time</h2><div class="table-scroll"><table>'+
+    '<caption>Completed local Adaptive duels, oldest first. Shares are based on selected tactics.</caption>'+
+    '<thead><tr><th scope="col">Duels</th><th scope="col">Updates</th><th scope="col">Mean reward</th>'+
+    strategies.map(name=>'<th scope="col">'+name+'</th>').join('')+'</tr></thead><tbody>'+timeline.join('')+
+    '</tbody></table></div></section>';
+}
+
 export function renderLab(node, { report, kind, style, human }) {
   node.innerHTML = '<p class="eyebrow"><span></span> Combat research</p><h1>Research Lab</h1>' +
     '<p class="lab-lead">Compare boss policies under identical combat rules, or inspect the outcomes recorded in your own duels.</p>' +
@@ -59,7 +95,8 @@ export function renderLab(node, { report, kind, style, human }) {
     node.insertAdjacentHTML('beforeend',table(policies.filter(p=>human.some(r=>r.policy===p)).map(p=>[labels[p],summarize(human.filter(r=>r.policy===p))])) +
       '<div class="lab-details">'+frequencies(stats,'Tactics selected')+
       '<section class="lab-card"><h2>Reward within duels</h2>'+graph([{name:'Human duels',values:stats.reward,color:colors[2]}],'Decision bin')+
-      '<p>Four decisions per bin. The last bin covers all remaining decisions. '+stats.updates+' learning updates.</p></section></div>');
+      '<p>Four decisions per bin. The last bin covers all remaining decisions. '+stats.updates+' learning updates.</p></section></div>'+
+      localLearning(human.filter(row=>row.policy==='adaptive')));
     return;
   }
   if (!report?.results) {

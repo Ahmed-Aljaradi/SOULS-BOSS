@@ -91,9 +91,9 @@ Each policy faced five scripted styles at level 2 over 12 seeds and eight ordere
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Fixed | 82 / 480 | 398 / 480 | 17.1% | 163.6 HP | 330.2 HP | 15.2 s |
 | Random | 97 / 480 | 383 / 480 | 20.2% | 149.4 HP | 321.0 HP | 15.0 s |
-| Adaptive | 180 / 480 | 300 / 480 | 37.5% | 152.3 HP | 300.2 HP | 14.0 s |
+| Adaptive | 178 / 480 | 302 / 480 | 37.1% | 154.8 HP | 301.9 HP | 14.1 s |
 
-No bouts timed out. Adaptive made **2,894 online updates** and won 48/96 against the switching opponent, versus 25/96 for fixed and 27/96 for random. This run uses the three-phase cathedral, updated scripted opponents, and 25 model features. See the [cached summary](assets/benchmark.json) and [raw decision logs](docs/benchmark-decisions.jsonl.gz).
+No bouts timed out. Adaptive made **2,907 online updates** and won 46/96 against the switching opponent, versus 25/96 for fixed and 27/96 for random. This run uses the three-phase cathedral, scripted opponents, and 25 model features. See the [cached summary](assets/benchmark.json) and [raw decision logs](docs/benchmark-decisions.jsonl.gz).
 
 ## Architecture
 

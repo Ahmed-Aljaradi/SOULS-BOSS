@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Fight, moves, timings, upgradeOptions } from '../game/combat.js';
-import { platforms } from '../game/arena.js';
+import { ARENA_LEFT, platforms } from '../game/arena.js';
 import { fireMoves } from '../game/fire.js';
 import { Bandit, Observations, features, rng, strategies } from '../game/learning.js';
 
@@ -14,6 +14,20 @@ function practice() {
   fight.nextTurn = Infinity;
   return fight;
 }
+
+test('movement observations reflect displacement after applying directional input', () => {
+  const fight = practice();
+  fight.player.x = ARENA_LEFT;
+  fight.sample = .25;
+  fight.tick({ move: -1 });
+  assert.equal(fight.player.x, ARENA_LEFT);
+  assert.equal(Math.abs(fight.observed.events.find(event => event.kind === 'advance').value), 0);
+  assert.equal(fight.player.observedDirection, 0);
+
+  advance(fight, 10, { move: 1 });
+  assert.ok(fight.player.x > ARENA_LEFT);
+  assert.equal(fight.player.observedDirection, 1);
+});
 
 test('movement accelerates and stops at arena bounds; two jumps and ground landing', () => {
   const fight = practice();

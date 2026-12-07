@@ -9,9 +9,13 @@ const port = Number(process.env.PORT ?? 4173);
 createServer((request, response) => {
   try {
     const pathname = new URL(request.url, 'http://localhost').pathname;
-    const file = resolve(base, '.' + decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
+    // Keep local Web Audio requests out of browser download managers' media filters.
+    const audio = /^\/audio-data\/([a-z]+)$/.exec(pathname);
+    const path = audio ? `/assets/audio/${audio[1]}.mp3` : pathname === '/' ? '/index.html' : pathname;
+    const file = resolve(base, '.' + decodeURIComponent(path));
     if (!file.startsWith(base + sep) || !statSync(file).isFile()) throw new Error('Missing file');
-    response.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream' });
+    const type = audio ? 'application/x-souls-boss-audio' : mime[extname(file)];
+    response.writeHead(200, { 'Content-Type': type ?? 'application/octet-stream' });
     createReadStream(file).pipe(response);
   } catch {
     response.writeHead(404).end('Not found');

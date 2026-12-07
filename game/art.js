@@ -9,6 +9,24 @@ const canvas = (width, height) => Object.assign(document.createElement('canvas')
 const ink = (ctx, x, y, w, h, color) => { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); };
 const image = source => Object.assign(new Image(), {src:source});
 
+export const graphicsPresets = Object.freeze({
+  low: {scale:.58, particles:112, density:.35, dust:12, fog:0, glow:false, trails:0, fire:.50, smoke:0},
+  medium: {scale:.75, particles:256, density:.60, dust:28, fog:1, glow:true, trails:1, fire:.68, smoke:1},
+  high: {scale:.90, particles:512, density:.82, dust:48, fog:2, glow:true, trails:2, fire:.84, smoke:2},
+  ultra: {scale:1, particles:960, density:1, dust:64, fog:2, glow:true, trails:2, fire:1, smoke:3}
+});
+
+const particleStyles = {
+  jump:['#a4bfd4',9],doubleJump:['#a7cfe3',17],land:['#aea0a7',15],dash:['#81b5db',14],
+  bossHit:['#f3c483',20],playerHit:['#db516e',17],parry:['#ffd394',57],deflect:['#a8cde1',15],
+  critical:['#fff0ac',64],postureBreak:['#ecb058',39],phase:['#da526a',47],shock:['#c18577',33],
+  fireTell:['#ed8854',18],fireCast:['#ff9a56',18],fireImpact:['#ffc065',42],
+  drop:['#c8afaa',9],heal:['#ead08c',22],victory:['#e9b574',82],defeat:['#d06375',31]
+};
+const burstTypes = new Set(['swing','bossSwing','shock','parry','postureBreak','critical','phase','fireImpact']);
+const restingPlayer = {x:715,y:0,vx:0,grounded:true,facing:1};
+const restingBoss = {x:1062,y:0,facing:-1,phase:1};
+
 function halo(width,height,color) {
   const bitmap = canvas(width,height);
   const ctx = bitmap.getContext('2d');
@@ -123,11 +141,15 @@ function frontSlices(bitmap) {
 
 export class ArenaArt {
   constructor(element) {
+    this.element=element;
     this.ctx=element.getContext('2d',{alpha:false});
     this.back=image('assets/cathedral.webp');
     this.sheets=Object.fromEntries(Object.entries(poseSheets).map(([key,sheet])=>[key,{...sheet,bitmap:image(sheet.path)}]));
     this.imagesReady=Promise.all([this.back,...Object.values(this.sheets).map(sheet=>sheet.bitmap)].map(bitmap=>bitmap.decode()))
-      .then(()=>{ this.backdrop=this.paintBackdrop(); });
+      .then(()=>{
+        this.backdrop=this.paintBackdrop();
+        this.resizeBackdrop();
+      });
     this.fireArt=new FireArt();
     this.fog=halo(610,85,'#8a82912c');
     this.shadow=halo(150,27,'#07040cd9');
@@ -136,11 +158,37 @@ export class ArenaArt {
     this.clashGlow=halo(350,350,'#ef9c422b');
     this.moonGlow=halo(510,380,'#a4a3d22b');
     this.particles=[];
+    this.particlePool=[];
     this.bursts=[];
+    this.burstPool=[];
+    this.playerView={};
+    this.bossView={};
+    this.projectileViews=new WeakMap();
+    this.visibleShots=[];
+    this.slashes=new Map();
     this.shake=0;
     this.motion={player:{x:0,stride:0},boss:{x:0,stride:0}};
     const random=rng(6178);
     this.dust=Array.from({length:64},()=>[random()*WIDTH,random()*HEIGHT,random()*1.9+.35,random()*23+6,random()]);
+    this.setQuality('ultra');
+  }
+
+  setQuality(name) {
+    const quality=graphicsPresets[name];
+    if (!quality || quality===this.quality) return;
+    this.quality=quality;
+    this.element.width=Math.round(WIDTH*quality.scale);
+    this.element.height=Math.round(HEIGHT*quality.scale);
+    this.ctx.setTransform(this.element.width/WIDTH,0,0,this.element.height/HEIGHT,0,0);
+    if (this.backdrop) this.resizeBackdrop();
+    while (this.particles.length>quality.particles) this.particlePool.push(this.particles.pop());
+  }
+
+  resetEffects() {
+    while (this.particles.length) this.particlePool.push(this.particles.pop());
+    while (this.bursts.length) this.burstPool.push(this.bursts.pop());
+    this.shake=0;
+    this.motion.player.x=this.motion.player.stride=this.motion.boss.x=this.motion.boss.stride=0;
   }
 
   paintBackdrop() {
@@ -156,29 +204,42 @@ export class ArenaArt {
     return backdrop;
   }
 
-  add(event) {
-    const properties = {
-      jump:['#a4bfd4',9],doubleJump:['#a7cfe3',17],land:['#aea0a7',15],dash:['#81b5db',14],
-      bossHit:['#f3c483',20],playerHit:['#db516e',17],parry:['#ffd394',57],deflect:['#a8cde1',15],
-      critical:['#fff0ac',64],postureBreak:['#ecb058',39],phase:['#da526a',47],shock:['#c18577',33],
-      fireTell:['#ed8854',18],fireCast:['#ff9a56',18],fireImpact:['#ffc065',42],
-      drop:['#c8afaa',9],heal:['#ead08c',22],victory:['#e9b574',82],defeat:['#d06375',31]
-    };
-    if (['swing','bossSwing','shock','parry','postureBreak','critical','phase','fireImpact'].includes(event.type)) {
-      const max = event.type === 'shock' ? .36 : ['swing','bossSwing'].includes(event.type) ? .20 : .44;
-      this.bursts.push({...event, life:max, max});
+  resizeBackdrop() {
+    if (this.quality.scale===1) {
+      this.scaledBackdrop=this.backdrop;
+      return;
     }
-    const prop=properties[event.type];
+    const layer=canvas(this.element.width,this.element.height);
+    layer.getContext('2d',{alpha:false}).drawImage(this.backdrop,0,0,layer.width,layer.height);
+    this.scaledBackdrop=layer;
+  }
+
+  add(event) {
+    const {type,x,y,dir,name,reach,combo,heavy,fire,aim,half}=event;
+    if (burstTypes.has(type)) {
+      const max = type==='shock' ? .36 : type==='swing'||type==='bossSwing' ? .20 : .44;
+      this.bursts.push(Object.assign(this.burstPool.pop() ?? {},
+        {type,x,y,dir,name,reach,combo,heavy,fire,aim,half,life:max,max}));
+    }
+    const prop=particleStyles[type];
     if (!prop) return;
-    const [color,count]=prop;
-    const dust=['jump','land','dash'].includes(event.type);
+    const [color,amount]=prop;
+    const count=Math.min(this.quality.particles-this.particles.length,Math.ceil(amount*this.quality.density));
+    const dust=type==='jump'||type==='land'||type==='dash';
     for(let i=0;i<count;i++){
       const angle=Math.random()*TAU;
       const speed=(dust ? 20 : 42)+Math.random()*(event.type==='parry'?370:dust?120:230);
       const life=.18+Math.random()*(event.type==='victory'?1.7:.59);
-      this.particles.push({x:event.x,y:FLOOR-event.y,vx:Math.cos(angle)*speed+(event.dir||0)*36,
-        vy:dust?-Math.abs(Math.sin(angle)*speed*.47):Math.sin(angle)*speed,
-        life,max:life,width:.65+Math.random()*2.15,color,dust});
+      const particle=this.particlePool.pop() ?? {};
+      particle.x=x;
+      particle.y=FLOOR-y;
+      particle.vx=Math.cos(angle)*speed+(dir||0)*36;
+      particle.vy=dust?-Math.abs(Math.sin(angle)*speed*.47):Math.sin(angle)*speed;
+      particle.life=particle.max=life;
+      particle.color=color;
+      particle.width=.65+Math.random()*2.15;
+      particle.gravity=dust?34:266;
+      this.particles.push(particle);
     }
     if (['bossHit','playerHit','parry','critical','postureBreak','shock'].includes(event.type)) {
       this.shake=event.type==='critical'?9:event.type==='parry'?7:event.heavy || event.type==='shock'?6:3;
@@ -201,7 +262,7 @@ export class ArenaArt {
     ctx.globalAlpha=1-Math.max(0,e.y-footing)/460;
     ctx.drawImage(this.shadow,e.x-(boss?76:51),FLOOR-footing-12,boss?152:102,22);
     ctx.globalAlpha=1;
-    if (boss && !ending) {
+    if (boss && !ending && this.quality.glow) {
       ctx.globalAlpha=e.phase===2?.85:.42;
       ctx.drawImage(this.bossGlow,e.x-175,feet-252);
       ctx.globalAlpha=1;
@@ -211,22 +272,24 @@ export class ArenaArt {
         const y=feet-19-191*p;
         ink(ctx,x,y,1.5+p*1.6,1+p*2,e.phase===2?'#d744648a':'#932f5879');
       }
-    } else if (!boss) ctx.drawImage(this.playerGlow,e.x-115,feet-154);
-    const frame=sheet.frames[index] || sheet.frames[0];
-    const paint=(x,alpha) => {
-      ctx.save();
-      ctx.globalAlpha=alpha;
-      ctx.translate(x,feet);
-      ctx.scale(e.facing*bodyScale,bodyScale);
-      const [x0,y0,w,h,ox,oy]=frame;
-      ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox,-oy,w,h);
-      ctx.restore();
-    };
+    } else if (!boss && this.quality.glow) ctx.drawImage(this.playerGlow,e.x-115,feet-154);
+    const [x0,y0,w,h,ox,oy]=sheet.frames[index] ?? sheet.frames[0];
+    ctx.save();
+    ctx.translate(e.x,feet);
+    ctx.scale(e.facing*bodyScale,bodyScale);
     if (e.action?.type==='dash') {
-      paint(e.x-e.facing*48,.15);
-      paint(e.x-e.facing*23,.25);
+      if (this.quality.trails===2) {
+        ctx.globalAlpha=.15;
+        ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox-48/bodyScale,-oy,w,h);
+      }
+      if (this.quality.trails) {
+        ctx.globalAlpha=.25;
+        ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox-23/bodyScale,-oy,w,h);
+      }
     }
-    paint(e.x,1);
+    ctx.globalAlpha=1;
+    ctx.drawImage(sheet.bitmap,x0,y0,w,h,-ox,-oy,w,h);
+    ctx.restore();
     if (!menu && e.hit) {
       ctx.globalAlpha=Math.min(.42,e.hit*2.2);
       ctx.drawImage(boss?this.clashGlow:this.bossGlow,e.x-175,feet-(boss?260:185),350,225);
@@ -276,18 +339,32 @@ export class ArenaArt {
     const {type,name,dir=1,reach,combo,heavy}=burst;
     const boss=type==='bossSwing';
     const tall=heavy || moves[name]?.pose==='overhead';
+    const key=reach+':'+Number(Boolean(tall))+':'+(combo??0)+':'+(burst.fire?2:boss?1:0);
+    let image=this.slashes.get(key);
+    if (!image) {
+      image=this.paintSlash(reach,combo,tall,boss,burst.fire);
+      this.slashes.set(key,image);
+    }
     ctx.save();
     ctx.translate(burst.x,FLOOR-burst.y);
     ctx.scale(dir,1);
     if (burst.aim) ctx.rotate(burst.aim==='up' ? -Math.PI/2.5 : Math.PI/2.5);
     ctx.globalAlpha=opacity;
+    ctx.drawImage(image,-48,-184);
+    ctx.restore();
+  }
+
+  paintSlash(reach,combo,tall,boss,fire) {
+    const image=canvas(Math.ceil(reach)+52,184);
+    const ctx=image.getContext('2d');
+    ctx.translate(48,184);
     const h=tall?154:95+((combo||0)*5);
     const y=tall?85:65;
     const ribbon=ctx.createLinearGradient(-40,-h,reach*.98,-y);
     ribbon.addColorStop(0,'transparent');
-    ribbon.addColorStop(.42,burst.fire?'#b832214f':boss?'#d6517745':'#73b9dc38');
-    ribbon.addColorStop(.82,burst.fire?'#ff8b40df':boss?'#ed777db6':'#bdeeffbf');
-    ribbon.addColorStop(1,burst.fire?'#fff0b9':boss?'#ffc19d88':'#effaff8a');
+    ribbon.addColorStop(.42,fire?'#b832214f':boss?'#d6517745':'#73b9dc38');
+    ribbon.addColorStop(.82,fire?'#ff8b40df':boss?'#ed777db6':'#bdeeffbf');
+    ribbon.addColorStop(1,fire?'#fff0b9':boss?'#ffc19d88':'#effaff8a');
     ctx.beginPath();
     ctx.moveTo(-46,-h*.64);
     ctx.bezierCurveTo(reach*.22,-h-24,reach*.77,-h,reach,-y);
@@ -297,10 +374,10 @@ export class ArenaArt {
     ctx.beginPath();
     ctx.moveTo(reach*.14,-h-3);
     ctx.quadraticCurveTo(reach*.76,-h-13,reach,-y);
-    ctx.strokeStyle=burst.fire?'#ffcf8e':boss?'#ffc1b69e':'#eafaffba';
+    ctx.strokeStyle=fire?'#ffcf8e':boss?'#ffc1b69e':'#eafaffba';
     ctx.lineWidth=tall?2:1.3;
     ctx.stroke();
-    ctx.restore();
+    return image;
   }
 
   effect(b,dt,reduced) {
@@ -340,25 +417,76 @@ export class ArenaArt {
     ctx.restore();
   }
 
-  render(time,fight,ending,dt,reduced,menu,interp) {
+  drawParticles(dt,reduced) {
     const ctx=this.ctx;
-    const from=interp?.from;
-    const alpha=interp?.ratio ?? 1;
-    const player=fight ? {...fight.player,x:from?mix(from.playerX,fight.player.x,alpha):fight.player.x,
-      y:from?mix(from.playerY,fight.player.y,alpha):fight.player.y} :
-      {x:715,y:0,vx:0,grounded:true,facing:1};
-    const boss=fight ? {...fight.boss,x:from?mix(from.bossX,fight.boss.x,alpha):fight.boss.x,
-      y:from?mix(from.bossY,fight.boss.y,alpha):fight.boss.y} :
-      {x:1062,y:0,facing:-1,phase:1};
+    const particles=this.particles;
+    let kept=0;
+    const opacity=reduced?.62:1;
+    for (const p of particles) {
+      p.life-=dt;
+      if (p.life<=0) {
+        this.particlePool.push(p);
+        continue;
+      }
+      particles[kept++]=p;
+      p.x+=p.vx*dt;
+      p.y+=p.vy*dt;
+      p.vy+=p.gravity*dt;
+      ctx.globalAlpha=Math.min(1,p.life/p.max*1.8)*opacity;
+      ctx.strokeStyle=p.color;
+      ctx.lineWidth=p.width;
+      ctx.beginPath();
+      ctx.moveTo(p.x,p.y);
+      ctx.lineTo(p.x-p.vx*.038,p.y-p.vy*.038);
+      ctx.stroke();
+    }
+    particles.length=kept;
+    ctx.globalAlpha=1;
+  }
+
+  render(time,fight,ending,dt,reduced,menu,from,alpha=1) {
+    const ctx=this.ctx;
+    const player=fight ? Object.assign(this.playerView,fight.player) : restingPlayer;
+    const boss=fight ? Object.assign(this.bossView,fight.boss) : restingBoss;
+    const shots=this.visibleShots;
+    shots.length=0;
+    if (fight) {
+      if (from) {
+        player.x=mix(from.playerX,player.x,alpha);
+        player.y=mix(from.playerY,player.y,alpha);
+        boss.x=mix(from.bossX,boss.x,alpha);
+        boss.y=mix(from.bossY,boss.y,alpha);
+      }
+      for (const shot of fight.projectiles) {
+        const previous=from?.shots.get(shot);
+        if (!previous || previous.step!==from.step) {
+          shots.push(shot);
+          continue;
+        }
+        let view=this.projectileViews.get(shot);
+        if (!view) this.projectileViews.set(shot,view={});
+        Object.assign(view,shot);
+        view.x=mix(previous.x,shot.x,alpha);
+        view.y=mix(previous.y,shot.y,alpha);
+        shots.push(view);
+      }
+    }
     this.shake*=Math.pow(.014,dt);
     const camera=reduced?0:Math.sin(time*101)*this.shake*.40;
-    if (this.backdrop) ctx.drawImage(this.backdrop,0,0);
-    else ink(ctx,0,0,WIDTH,HEIGHT,'#0c0c17');
+    if (this.quality.scale===1 && this.backdrop) ctx.drawImage(this.backdrop,0,0);
+    else if (this.scaledBackdrop) {
+      // Use a one-to-one blit at the render resolution, independent of CSS scaling.
+      ctx.save();
+      ctx.resetTransform();
+      ctx.drawImage(this.scaledBackdrop,0,0);
+      ctx.restore();
+    } else ink(ctx,0,0,WIDTH,HEIGHT,'#0c0c17');
     ctx.globalAlpha=.60;
-    ctx.drawImage(this.fog,165+Math.sin(time*.39)*125,593);
-    ctx.drawImage(this.fog,650+Math.cos(time*.31)*135,638);
+    if (this.quality.fog) ctx.drawImage(this.fog,165+Math.sin(time*.39)*125,593);
+    if (this.quality.fog>1) ctx.drawImage(this.fog,650+Math.cos(time*.31)*135,638);
     ctx.globalAlpha=1;
-    for(const [x,y,r,s,p] of this.dust) {
+    for(let i=0;i<this.quality.dust;i++) {
+      const [x,y,r,s,p]=this.dust[i];
       const xx=(x+time*s)%WIDTH, yy=(y+Math.sin(time*.56+x)*17+HEIGHT)%HEIGHT;
       if (yy<770) ink(ctx,xx,yy,r,r,p>.75?'#e9ac837b':'#d3cae04b');
     }
@@ -366,7 +494,7 @@ export class ArenaArt {
     ctx.translate(camera,0);
     if (fight) {
       this.warning(boss.action,boss);
-      for(const wave of fight.projectiles) {
+      for(const wave of shots) {
         if (wave.kind) continue;
         const x=wave.x;
         const y=FLOOR-8;
@@ -386,20 +514,16 @@ export class ArenaArt {
       this.sprite(boss,'boss',time,ending,menu);
       this.sprite(player,'player',time,ending,menu);
     }
-    if (fight) this.fireArt.draw(ctx,time,fight,FLOOR);
-    for(const b of this.bursts) this.effect(b,dt,reduced);
-    this.bursts=this.bursts.filter(b=>b.life>0);
-    for(const p of this.particles) {
-      p.life-=dt;
-      p.x+=p.vx*dt;
-      p.y+=p.vy*dt;
-      p.vy+=(p.dust?34:266)*dt;
-      if (p.life<=0) continue;
-      ctx.globalAlpha=Math.min(1,p.life/p.max*1.8)*(reduced?.62:1);
-      stroke(ctx,[[p.x,p.y],[p.x-p.vx*.038,p.y-p.vy*.038]],p.color,p.width);
+    if (fight) this.fireArt.draw(ctx,time,boss,shots,FLOOR,this.quality);
+    let kept=0;
+    for (const b of this.bursts) {
+      this.effect(b,dt,reduced);
+      if (b.life>0) this.bursts[kept++]=b;
+      else this.burstPool.push(b);
     }
+    this.bursts.length=kept;
+    this.drawParticles(dt,reduced);
     ctx.restore();
-    this.particles=this.particles.filter(p=>p.life>0);
   }
 }
 

@@ -72,15 +72,24 @@ export class Sound {
     if (document.location.protocol !== 'file:') this.essential = this.fetchTrack('effects');
   }
 
-  fetchTrack(name) {
+  async fetchTrack(name) {
     this.embedded ??= JSON.parse(document.getElementById('offline-audio')?.textContent || '{}');
     const embedded = this.embedded[name];
-    if (embedded) return Promise.resolve(Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)).buffer);
+    if (embedded) return Uint8Array.from(atob(embedded), c=>c.charCodeAt(0)).buffer;
     const revision = { effects:'?v=3', cathedral:'?v=2' }[name] ?? '';
-    return fetch('assets/audio/'+name+'.mp3'+revision, { credentials:'same-origin' }).then(response=>{
+    try {
+      if (['127.0.0.1', 'localhost'].includes(document.location.hostname)) {
+        const local = await fetch('/audio-data/'+name+revision, { credentials:'same-origin' }).catch(()=>null);
+        if (local?.ok && local.headers.get('Content-Type') === 'application/x-souls-boss-audio') {
+          return await local.arrayBuffer();
+        }
+      }
+      const response = await fetch('assets/audio/'+name+'.mp3'+revision, { credentials:'same-origin' });
       if (!response.ok) throw new Error('Missing audio: '+name);
-      return response.arrayBuffer();
-    }).catch(()=>null);
+      return await response.arrayBuffer();
+    } catch {
+      return null;
+    }
   }
 
   buffer(name) {
