@@ -2,9 +2,9 @@
 
 **Every victory makes you stronger. Every battle teaches your enemy.**
 
-### [▶ PLAY NOW](https://ahmed-aljaradi.github.io/souls-boss/) · [Download v1.1.0](https://github.com/Ahmed-Aljaradi/souls-boss/releases/download/v1.1.0/SOULS-BOSS.zip?download=1) · [PDF User Guide](https://ahmed-aljaradi.github.io/souls-boss/output/pdf/souls-boss-user-guide.pdf)
+### [▶ PLAY NOW](https://ahmed-aljaradi.github.io/SOULS-BOSS/) · [Download v1.2.0](https://github.com/Ahmed-Aljaradi/SOULS-BOSS/releases/download/v1.2.0/SOULS-BOSS.zip) · [PDF User Guide](https://ahmed-aljaradi.github.io/SOULS-BOSS/output/pdf/souls-boss-user-guide.pdf)
 
-The current build is on GitHub Pages and runs locally from this checkout. The v1.1.0 ZIP is the previous offline edition. Extract it and open **PLAY.html** to play without an install or network connection.
+On your first game, **Start Game** plays the full opening cinematic before the fight. The online and offline editions both include the cinematic, narration, and score. To play offline, extract the release ZIP and open **PLAY.html** in a desktop browser.
 
 A single-arena dark fantasy boss rush by **Ahmed Aljaradi**. Duel the Hollow Sovereign, improve your build after each victory, and face an opponent that learns which tactics work against you. The playable game and headless experiment share the same deterministic combat engine.
 

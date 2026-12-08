@@ -22,15 +22,12 @@
     </header>
     <section class="stage" id="stage" aria-label="The ruined cathedral">
       <canvas id="arena" width="1440" height="900" aria-label="Combat arena"></canvas>
-      <section id="opening" class="opening" role="region" aria-label="Opening Cinematic" hidden>
+      <section id="opening" class="opening" role="region" aria-label="Opening Cinematic" tabindex="-1" hidden>
         <div class="opening-still" aria-hidden="true"></div>
         <div class="opening-still" aria-hidden="true"></div>
         <div class="opening-fog" aria-hidden="true"></div>
         <div class="opening-shade" aria-hidden="true"></div>
         <p class="opening-title"></p>
-        <div class="opening-actions">
-          <button type="button" data-opening-skip>Skip Cinematic</button>
-        </div>
         <p class="opening-caption" lang="en"></p>
       </section>
       <div class="menu-overlay" id="home">

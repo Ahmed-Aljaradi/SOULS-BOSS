@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { openingSeenKey } from '../game/opening.js';
 
 test.use({storageState:{cookies:[],origins:[]}});
 
-test('the first duel plays the opening and never repeats after a skip',async({page})=>{
+test('the first duel plays the opening with narration and cannot skip it',async({page})=>{
   await page.route('**/game/app.js',async route=>{
     const response=await route.fetch();
     await route.fulfill({response,body:(await response.text())+'\nexport { opening, sound };'});
@@ -20,17 +21,10 @@ test('the first duel plays the opening and never repeats after a skip',async({pa
   });
   expect(audio).toEqual({clock:true,durations:[40,40]});
   await expect(opening.locator('.opening-caption')).toContainText('kingdom of Veyr');
-  await opening.getByRole('button',{name:'Skip Cinematic'}).click();
-  await expect(opening).toBeHidden();
-  await expect(page.locator('#level')).toHaveText('Level 1');
-  await page.getByRole('button',{name:'Pause',exact:true}).click();
-  await page.getByRole('button',{name:'Restart'}).click();
-  await expect(opening).toBeHidden();
-  await expect(page.locator('#hud')).toBeVisible();
-  await page.reload();
-  await page.getByRole('button',{name:'Start Game'}).click();
-  await expect(opening).toBeHidden();
-  await expect(page.locator('#hud')).toBeVisible();
+  await expect(opening.getByRole('button',{name:'Skip Cinematic'})).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(opening).toBeVisible();
+  await expect(page.locator('#hud')).toBeHidden();
 });
 
 test('all five shots play in sequence and reveal the live arena before the fight',async({page})=>{
@@ -53,5 +47,13 @@ test('all five shots play in sequence and reveal the live arena before the fight
   await page.clock.runFor(8500);
   await expect(page.locator('#opening')).toBeHidden();
   await expect(page.locator('#hud')).toBeVisible();
-  expect(await page.evaluate(()=>localStorage.getItem('souls-boss-intro-seen-v1'))).toBe('1');
+  expect(await page.evaluate(key=>localStorage.getItem(key),openingSeenKey)).toBe('1');
+  await page.getByRole('button',{name:'Pause',exact:true}).click();
+  await page.getByRole('button',{name:'Restart'}).click();
+  await expect(page.locator('#opening')).toBeHidden();
+  await expect(page.locator('#hud')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button',{name:'Start Game'}).click();
+  await expect(page.locator('#opening')).toBeHidden();
+  await expect(page.locator('#hud')).toBeVisible();
 });

@@ -1,4 +1,4 @@
-export const openingSeenKey = 'souls-boss-intro-seen-v1';
+export const openingSeenKey = 'souls-boss-intro-seen-v2';
 export const openingDuration = 40;
 
 const scenes = [
@@ -21,9 +21,7 @@ export class OpeningCinematic {
     this.layers = [...root.querySelectorAll('.opening-still')];
     this.caption = root.querySelector('.opening-caption');
     this.title = root.querySelector('.opening-title');
-    this.skip = root.querySelector('[data-opening-skip]');
     this.moves = new Map();
-    this.skip.addEventListener('click',()=>this.finish());
   }
 
   async play(reduced, onFinish) {
@@ -37,7 +35,7 @@ export class OpeningCinematic {
     this.root.hidden = false;
     this.title.textContent = 'SOULS BOSS';
     this.setCaption(null);
-    this.skip.focus();
+    this.root.focus();
     const images = scenes.slice(0,-1).map(({image})=>{
       const frame = new Image();
       frame.src = 'assets/opening-'+image+'.webp';

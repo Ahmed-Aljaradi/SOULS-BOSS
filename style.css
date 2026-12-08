@@ -129,9 +129,6 @@ select{font:inherit;background:#1d1d28;border:1px solid var(--border);padding:7p
 .opening-live .opening-fog{opacity:0}.opening-live .opening-shade{opacity:.48}
 .opening-outro .opening-shade{opacity:0}
 .opening-title{position:absolute;left:6%;top:8%;margin:0;max-width:60%;font:clamp(22px,4vw,53px)/1.04 var(--display);color:#e9ceb0;text-shadow:0 2px 12px #09070c}
-.opening-actions{position:absolute;right:max(5%,env(safe-area-inset-right));top:max(6%,env(safe-area-inset-top));display:flex;gap:9px;flex-wrap:wrap;max-width:45%;justify-content:end}
-.opening-actions button{background:#100f18d9;border:1px solid #d9b58078;color:#f4e5cb;border-radius:2px;padding:8px 12px;font:600 clamp(11px,1.2vw,14px) var(--body)}
-.opening-actions button:focus-visible{outline:2px solid #deb98b;outline-offset:3px}
 .opening-caption{position:absolute;inset:auto 8% max(7%,env(safe-area-inset-bottom));width:fit-content;max-width:min(74%,860px);margin:auto;padding:.55em 1.1em;text-align:center;line-height:1.55;font-family:var(--body),sans-serif;font-size:clamp(17px,2.3vw,29px);text-shadow:0 2px 4px #000;background:#100e17df;border-bottom:1px solid #d9b5806b}
 .opening-caption:empty{display:none}
 .opening-reduced :is(.opening-still,.opening-fog){animation:none!important}

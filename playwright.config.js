@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { openingSeenKey } from './game/opening.js';
 
 const baseURL=process.env.SB_BASE_URL || 'http://127.0.0.1:4173';
 export default defineConfig({
@@ -11,7 +12,7 @@ export default defineConfig({
   use:{
     baseURL,
     storageState:{cookies:[],origins:[{origin:new URL(baseURL).origin,
-      localStorage:[{name:'souls-boss-intro-seen-v1',value:'1'}]}]},
+      localStorage:[{name:openingSeenKey,value:'1'}]}]},
     browserName:'chromium',
     channel:process.env.SB_BROWSER_CHANNEL || undefined,
     viewport:{width:1440,height:900},

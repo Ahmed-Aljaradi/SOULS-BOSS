@@ -139,7 +139,7 @@ function start(newRun = false, chosenSeed) {
   just.clear();
   art.resetEffects();
   close();
-  if (newRun && !simulated && !openingSeen) {
+  if (newRun && !openingSeen) {
     screen('cinematic');
     opening.play(preferences.reduced,()=>{
       openingSeen = true;
@@ -407,10 +407,7 @@ function pollGamepad(now) {
   if (!gamepad.connected) return;
 
   if (gamepad.pressed) document.documentElement.classList.add('using-controller');
-  if (state==='cinematic') {
-    if (gamepad.hit(padButtons.cross) || gamepad.hit(padButtons.circle) || gamepad.hit(padButtons.options)) opening.finish();
-    return;
-  }
+  if (state==='cinematic') return;
   if (gamepad.hit(padButtons.options) && state==='fight' && !ending) {
     if (dialog==='pause') close();
     else pause();
@@ -457,6 +454,7 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('pagehide',checkpointLearning);
 
 document.addEventListener('click', event => {
+  if (state==='cinematic') return;
   const target = event.target.closest('button');
   if (!target || target.disabled) return;
   sound.ready();
@@ -520,6 +518,7 @@ window.addEventListener('keydown',event => {
     document.documentElement.classList.remove('using-controller');
     sound.ready();
   }
+  if (state==='cinematic') return;
   if (event.code === 'Tab' && dialog) {
     const items = [...panel.querySelectorAll('button:not(:disabled),select,input,a[href]')];
     if (!items.length) return;
@@ -531,8 +530,7 @@ window.addEventListener('keydown',event => {
   }
   if (event.repeat && event.code !== 'Tab') { if (state==='fight' && !dialog && boundKeys.has(event.code)) event.preventDefault(); return; }
   if (event.code === 'Escape') {
-    if (state==='cinematic') opening.finish();
-    else if (dialog === 'pause') close();
+    if (dialog === 'pause') close();
     else if (dialog && !ending) { if (state==='fight') pause(); else close(); }
     else if (state==='fight') pause();
     else if (state==='lab') home();
